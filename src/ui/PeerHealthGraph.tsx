@@ -1,5 +1,7 @@
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PathHealth, Peer, PeerHealthSnapshot, ServiceAPI } from '../api'
+import { readBooleanPreference, writeBooleanPreference } from './preferences'
 import './peer-health-graph.css'
 
 const MAX_GRAPH_NODES = 16
@@ -74,6 +76,7 @@ function usePeerHealth(api: ServiceAPI, networkID: string) {
 export function PeerHealthGraph({ api, networkID, peers, names }: {
   api: ServiceAPI; networkID: string; peers: Peer[]; names: Record<string, string>
 }) {
+  const [collapsed, setCollapsed] = useState(() => readBooleanPreference('peerimeter.peer-links-collapsed'))
   const { paths, status } = usePeerHealth(api, networkID)
   const [sourceID, setSourceID] = useState('')
   const [targetID, setTargetID] = useState('')
@@ -90,19 +93,19 @@ export function PeerHealthGraph({ api, networkID, peers, names }: {
     if (from === to) return []
     const selected = (from.id === source && to.id === target) || (from.id === target && to.id === source)
     const state = paths.get(from.id)?.get(to.id)?.state ?? 'unknown'
-    return state !== 'unknown' || selected ? [{ source: from.point, target: to.point, state, selected }] : []
+    return [{ source: from.point, target: to.point, state, selected }]
   }))
   return <section className="content-card peer-health-card" aria-label="WireGuard peer links">
     <div className="card-heading">
       <div>
-        <h2>WireGuard peer links</h2>
+        <h2><button className="collapse-heading" type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(current => { writeBooleanPreference('peerimeter.peer-links-collapsed', !current); return !current })}>{collapsed ? <ChevronRight size={17} /> : <ChevronDown size={17} />}WireGuard peer links</button></h2>
         <p role="status">{status === 'unavailable' ? 'Peer health data is unavailable.' : status === 'loading' ? 'Loading peer health…' : paths.size === 0 ? 'Waiting for agent health reports.' : 'Choose two nodes to inspect each direction.'}</p>
       </div>
       <div className="health-legend" aria-label="Link states">
         <span className="healthy">Healthy</span><span className="degraded">Degraded</span><span className="unknown">Unknown</span>
       </div>
     </div>
-    {nodes.length === 0 ? <div className="no-results">Register a node to view peer links.</div> :
+    {!collapsed && (nodes.length === 0 ? <div className="no-results">Register a node to view peer links.</div> :
       <div className="health-layout">
         <div className="health-graph">
           <GraphEdges edges={edges} />
@@ -133,7 +136,7 @@ export function PeerHealthGraph({ api, networkID, peers, names }: {
           </div>}
           {visibleIDs.length < ids.length && <small>Use the node selectors to inspect any pair.</small>}
         </div>
-      </div>}
+      </div>)}
   </section>
 }
 

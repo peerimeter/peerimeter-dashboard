@@ -1,7 +1,9 @@
-import { ArrowUpRight, ChevronRight, CircleHelp, LogOut, Plus } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, CircleHelp, LogOut, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { useState } from 'react'
 import type { Network } from '../api'
 import { ServiceAPI } from '../api'
 import { ServiceVersionText } from './ServiceVersionText'
+import { readBooleanPreference, writeBooleanPreference } from './preferences'
 
 export function Sidebar({ api, username, authMethod, serviceVersion, serviceVersionLoading, networks, selectedID, loading, failed, onCreateNetwork, onSelectNetwork, onSignOut }: {
   api: ServiceAPI
@@ -17,8 +19,15 @@ export function Sidebar({ api, username, authMethod, serviceVersion, serviceVers
   onSelectNetwork: (id: string) => void
   onSignOut: () => void
 }) {
-  return <aside className="sidebar">
-    <Brand />
+  const [collapsed, setCollapsed] = useState(() => readBooleanPreference('peerimeter.sidebar-collapsed'))
+  function toggleCollapsed() {
+    setCollapsed(current => {
+      writeBooleanPreference('peerimeter.sidebar-collapsed', !current)
+      return !current
+    })
+  }
+  return <aside className={collapsed ? 'sidebar collapsed' : 'sidebar'}>
+    <div className="sidebar-brand-row"><Brand /><button className="icon-button sidebar-toggle" type="button" aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} aria-expanded={!collapsed} onClick={toggleCollapsed}>{collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}</button></div>
     <div className="side-label">WORKSPACE</div>
     <div className="service-tag">
       <span className="live-dot" />
@@ -29,7 +38,7 @@ export function Sidebar({ api, username, authMethod, serviceVersion, serviceVers
     </div>
     <div className="side-label network-label">NETWORKS <button aria-label="Create network" onClick={onCreateNetwork}><Plus size={15} /></button></div>
     <nav className="network-list">
-      {networks.map((network) => <button key={network.id} className={selectedID === network.id ? 'network-nav active' : 'network-nav'} onClick={() => onSelectNetwork(network.id)}>
+      {networks.map((network) => <button key={network.id} className={selectedID === network.id ? 'network-nav active' : 'network-nav'} aria-label={network.name} title={network.name} onClick={() => onSelectNetwork(network.id)}>
         <span className="nav-mark">⌁</span><span>{network.name}</span><ChevronRight size={14} />
       </button>)}
       {networks.length === 0 && <p className="empty-nav">{loading ? 'Loading networks…' : failed ? 'Could not load networks' : 'No networks yet'}</p>}
@@ -39,7 +48,7 @@ export function Sidebar({ api, username, authMethod, serviceVersion, serviceVers
       <a className="help-card" href="https://github.com/peerimeter/.github/blob/main/README.md#quick-setup-register-agents-through-the-service" target="_blank" rel="noreferrer">
         <CircleHelp size={16} /><span><b>Need a hand?</b><small>Read the setup guide</small></span><ArrowUpRight size={13} />
       </a>
-      <button className="logout" onClick={onSignOut}><LogOut size={15} /> Disconnect</button>
+      <button className="logout" onClick={onSignOut} title={collapsed ? 'Disconnect' : undefined}><LogOut size={15} /><span>Disconnect</span></button>
     </div>
   </aside>
 }
