@@ -96,7 +96,7 @@ export function PeerHealthGraph({ api, networkID, peers, names }: {
     <div className="card-heading">
       <div>
         <h2>WireGuard peer links</h2>
-        <p>{status === 'unavailable' ? 'Peer health data is unavailable.' : status === 'loading' ? 'Loading peer health…' : paths.size === 0 ? 'Waiting for agent health reports.' : 'Choose two nodes to inspect each direction.'}</p>
+        <p role="status">{status === 'unavailable' ? 'Peer health data is unavailable.' : status === 'loading' ? 'Loading peer health…' : paths.size === 0 ? 'Waiting for agent health reports.' : 'Choose two nodes to inspect each direction.'}</p>
       </div>
       <div className="health-legend" aria-label="Link states">
         <span className="healthy">Healthy</span><span className="degraded">Degraded</span><span className="unknown">Unknown</span>
