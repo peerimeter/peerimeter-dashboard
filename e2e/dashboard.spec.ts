@@ -84,7 +84,7 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await page.getByRole('button', { name: 'Connect to service' }).click()
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   await demoPause(page)
-  await expect(page.getByText('workstation-1')).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'workstation-1' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('peerimeter.session'))).toContain('"authMode":"session"')
   expect(await page.evaluate(() => sessionStorage.getItem('peerimeter.session'))).not.toContain('test-api-key')
   await expect(page.getByText('superadmin')).toBeVisible()
@@ -181,4 +181,41 @@ test('restored GitHub session displays the username and sign-in method', async (
 
   await expect(page.getByText('octocat', { exact: true })).toBeVisible()
   await expect(page.getByText('GitHub SSO', { exact: true })).toBeVisible()
+})
+
+test('wireguard graph lets an operator inspect both directions of a selected pair', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('peerimeter.session', JSON.stringify({ url: location.origin, key: '', authMode: 'session' }))
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const now = new Date().toISOString()
+    if (path === '/api/v1/auth/session') {
+      await route.fulfill({ json: { username: 'operator', auth_method: 'github' } })
+    } else if (path === '/api/v1/networks') {
+      await route.fulfill({ json: { version: 1, networks: { office: initialNetwork } } })
+    } else if (path === '/api/v1/networks/office/peers') {
+      const peers = ['a', 'b', 'c'].map(node_id => [node_id, { ...registeredPeer, node_id }])
+      await route.fulfill({ json: { version: 1, peers: Object.fromEntries(peers) } })
+    } else if (path === '/api/v1/networks/office/peer-health') {
+      const reports = [
+        { node_id: 'a', observed_at: now, received_at: now, paths: [{ peer_id: 'c', state: 'healthy', evidence: 'recent_handshake', last_verified_handshake: now }] },
+        { node_id: 'c', observed_at: now, received_at: now, paths: [{ peer_id: 'a', state: 'degraded', evidence: 'unanswered_outbound_traffic' }] },
+      ]
+      await route.fulfill({ json: { version: 1, server_time: now, reports } })
+    } else {
+      await route.fulfill({ status: 404, json: { error: 'configuration not found' } })
+    }
+  })
+  await page.goto('/')
+  const graph = page.getByRole('region', { name: 'WireGuard peer links' })
+  await graph.getByRole('button', { name: 'c', exact: true }).click()
+  await expect(graph.getByLabel('Peer node')).toHaveValue('c')
+  const directions = graph.locator('.health-directions')
+  await expect(directions.getByText('a → c', { exact: true })).toBeVisible()
+  await expect(directions.getByText('healthy', { exact: true })).toBeVisible()
+  await expect(directions.getByText('c → a', { exact: true })).toBeVisible()
+  await expect(directions.getByText('degraded', { exact: true })).toBeVisible()
+  await graph.getByLabel('Reporting node').selectOption('b')
+  await expect(directions.getByText('unknown', { exact: true })).toHaveCount(2)
 })
