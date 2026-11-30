@@ -12,6 +12,19 @@ export type Peer = {
   agent_cli_version?: string
 }
 export type ServiceVersion = { version: string }
+export type PathHealth = {
+  peer_id: string
+  state: 'healthy' | 'degraded' | 'unknown'
+  evidence: string
+  last_verified_handshake?: string
+}
+export type PeerHealthReport = {
+  node_id: string
+  observed_at: string
+  received_at: string
+  paths: PathHealth[]
+}
+export type PeerHealthSnapshot = { version: 1; server_time: string; reports: PeerHealthReport[] }
 export type AuthSession = { username: string; auth_method: 'api_key' | 'github'; expires_at?: number }
 export type PeerConfig = { version: number; name?: string; notes?: string; [key: string]: unknown }
 
@@ -149,6 +162,14 @@ export class ServiceAPI {
     )
     return Object.values(result.peers ?? {}).sort((a, b) => a.node_id.localeCompare(b.node_id))
   }
+  async peerHealth(networkID: string, signal: AbortSignal): Promise<PeerHealthSnapshot> {
+    const value = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/peer-health`, { signal })
+    if (!isRecord(value) || value.version !== 1 || !isTimestamp(value.server_time) ||
+      !Array.isArray(value.reports) || value.reports.length > 1024 || !value.reports.every(isPeerHealthReport)) {
+      throw new Error('Invalid peer health response')
+    }
+    return { version: 1, server_time: value.server_time, reports: value.reports }
+  }
   async peerConfig(networkID: string, peerID: string): Promise<PeerConfig | null> {
     try {
       return await this.requestJSON(`/api/v1/networks/${encodeURIComponent(networkID)}/nodes/${encodeURIComponent(peerID)}/config`)
@@ -169,6 +190,25 @@ export class ServiceAPI {
     const result = await this.requestJSON<{ token: string }>(`/api/v1/join-bundle?network_id=${encodeURIComponent(networkID)}`)
     return result.token
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
+function isPeerHealthReport(value: unknown): value is PeerHealthReport {
+  return isRecord(value) && typeof value.node_id === 'string' && isTimestamp(value.observed_at) &&
+    isTimestamp(value.received_at) && Array.isArray(value.paths) && value.paths.length <= 1023 && value.paths.every(isPathHealth)
+}
+
+function isPathHealth(value: unknown): value is PathHealth {
+  return isRecord(value) && typeof value.peer_id === 'string' && typeof value.evidence === 'string' &&
+    (value.state === 'healthy' || value.state === 'degraded' || value.state === 'unknown') &&
+    (value.last_verified_handshake === undefined || isTimestamp(value.last_verified_handshake))
 }
 
 export function joinCommands() {

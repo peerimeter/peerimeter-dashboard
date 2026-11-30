@@ -4,6 +4,7 @@ import { DashboardModal } from './DashboardModal'
 import { LoginScreen, SessionRestoreScreen } from './LoginScreen'
 import { Sidebar } from './Sidebar'
 import { PeersTableSection, WelcomeSection } from './PeersTableSection'
+import { PeerHealthGraph } from './PeerHealthGraph'
 import { useDashboardController } from './useDashboardController'
 import './delete-peer.css'
 
@@ -53,10 +54,11 @@ export function App() {
           </button>
         </section>
         <section className="stats-grid">
-          <Stat icon={<Users size={17} />} label="Connected peers" value={peersLoading ? <span className="skeleton-bar skeleton-number" aria-hidden="true" /> : peerCountLabel} hint={peersLoading ? 'Loading network peers' : peersLoadFailed ? 'Could not load peer count' : 'Registered on this network'} />
+          <Stat icon={<Users size={17} />} label="Registered peers" value={peersLoading ? <span className="skeleton-bar skeleton-number" aria-hidden="true" /> : peerCountLabel} hint={peersLoading ? 'Loading network peers' : peersLoadFailed ? 'Could not load peer count' : 'Registered on this network'} />
           <Stat icon={<Globe2 size={17} />} label="Network range" value={selected.cidr} hint="Private IPv4 address space" />
           <Stat icon={<Activity size={17} />} label="Network status" value="Active" hint="Service API reachable" active />
         </section>
+        {!peersLoading && !peersLoadFailed && <PeerHealthGraph key={selected.id} api={api} networkID={selected.id} peers={peers} names={peerNames} />}
         <PeersTableSection selected={selected} peers={peers} peerNames={peerNames} filteredPeers={filteredPeers} peersLoading={peersLoading} peersLoadFailed={peersLoadFailed} peerCountLabel={peerCountLabel} search={search} onSearch={setSearch} onRefresh={() => void refresh()} onJoin={() => void showJoin()} onOpenPeer={(peer) => void openPeer(peer)} />
         <footer className="page-footer">
           <span><Shield size={13} /> Direct WireGuard mesh · No relay</span>

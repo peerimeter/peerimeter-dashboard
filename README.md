@@ -10,6 +10,12 @@ and Windows.
 
 ## Current API limits
 
+The **WireGuard peer links** graph uses live reports from a PostgreSQL-backed
+Peerimeter Service. Click a graph node or use the two node selectors to inspect
+the paths in both directions. A missing or expired report displays as
+`unknown`. The graph refreshes every ten seconds and keeps registration
+counts separate from connection health.
+
 The dashboard follows the service's current API. API-key sign-in is controlled
 by the service and defaults off when GitHub SSO is configured. GitHub SSO only
 admits active members of the configured organization team. API keys and the
