@@ -50,3 +50,24 @@ td{font-size:12px}
 .skeleton-service-version{display:inline-block;width:58px;height:8px;vertical-align:middle}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .signed-in-user{display:flex;align-items:center;gap:6px;padding:10px 4px;color:#9690a8;font-size:10px}.signed-in-user strong{overflow:hidden;color:#f6f3fb;font-size:11px;text-overflow:ellipsis}.signed-in-user small{margin-left:auto;color:#a49db2;font-size:9px;white-space:nowrap}
+.sidebar-brand-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sidebar-brand-row>.brand{min-width:0;padding:1px 9px 26px}
+.sidebar-toggle{flex:0 0 33px;margin-bottom:25px}
+.sidebar.collapsed{width:68px;padding-right:10px;padding-left:10px}
+.sidebar.collapsed .sidebar-brand-row{justify-content:center}
+.sidebar.collapsed .sidebar-brand-row>.brand{padding-right:0;padding-left:0}
+.sidebar.collapsed .sidebar-brand-row>.brand>span:last-child,.sidebar.collapsed .side-label,.sidebar.collapsed .service-tag,.sidebar.collapsed .network-nav>span:not(.nav-mark),.sidebar.collapsed .empty-nav,.sidebar.collapsed .signed-in-user,.sidebar.collapsed .help-card,.sidebar.collapsed .logout span{display:none}
+.sidebar.collapsed .sidebar-toggle{margin-bottom:25px}
+.sidebar.collapsed .network-label{justify-content:center;margin:0 0 10px;padding:0}
+.sidebar.collapsed .network-list{gap:7px}
+.sidebar.collapsed .network-nav{justify-content:center;padding:8px 0}
+.sidebar.collapsed .network-nav>svg{display:none}
+.sidebar.collapsed .sidebar-bottom{display:grid;gap:10px}
+.sidebar.collapsed .logout{justify-content:center;padding:10px 0}
+.collapse-heading{display:inline-flex;align-items:center;gap:7px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left}
+.collapse-heading:hover{color:#f3d9f0}
+.peer-health-card:has(.collapse-heading[aria-expanded="false"]) .card-heading{border-bottom:0}
+.peer-health-card .card-heading:has(.collapse-heading[aria-expanded="false"]) .health-legend{display:none}
+@media(min-width:681px){.app-shell:has(.sidebar.collapsed) .main-panel{width:calc(100% - 68px);margin-left:68px}}
+@media(max-width:900px){.sidebar.collapsed{width:68px}}
+@media(max-width:680px){.sidebar.collapsed{width:100%;height:auto}.sidebar.collapsed .sidebar-brand-row{justify-content:space-between}.sidebar.collapsed .sidebar-brand-row>.brand{padding:0 3px 12px}.sidebar.collapsed .sidebar-toggle{margin-bottom:12px}.sidebar.collapsed .network-label,.sidebar.collapsed .network-list,.sidebar.collapsed .sidebar-bottom{display:none}.sidebar.collapsed .sidebar-brand-row>.brand>span:last-child{display:block}}
