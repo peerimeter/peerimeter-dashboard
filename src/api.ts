@@ -25,6 +25,13 @@ export type PeerHealthReport = {
   paths: PathHealth[]
 }
 export type PeerHealthSnapshot = { version: 1; server_time: string; reports: PeerHealthReport[] }
+export type EndpointAuditEvent = {
+  id: number; kind: string; origin: string; node_id: string; peer_node_id?: string
+  occurred_at: string; received_at: string; result?: string; state?: string
+  previous_state?: string; evidence?: string; endpoint?: string; old_endpoint?: string
+  source?: string; handshake_at?: string
+}
+export type EndpointAuditPage = { version: number; events: EndpointAuditEvent[]; next_after: number; until: number; more: boolean }
 export type AuthSession = { username: string; auth_method: 'api_key' | 'github'; expires_at?: number }
 export type PeerConfig = { version: number; name?: string; notes?: string; [key: string]: unknown }
 
@@ -169,6 +176,12 @@ export class ServiceAPI {
       throw new Error('Invalid peer health response')
     }
     return { version: 1, server_time: value.server_time, reports: value.reports }
+  }
+  async endpointAudit(networkID: string, from: string, to: string, after = 0, until = 0): Promise<EndpointAuditPage> {
+    const query = new URLSearchParams({ from, to })
+    if (after) query.set('after', String(after))
+    if (until) query.set('until', String(until))
+    return this.requestJSON<EndpointAuditPage>(`/api/v1/networks/${encodeURIComponent(networkID)}/audit-events?${query}`)
   }
   async peerConfig(networkID: string, peerID: string): Promise<PeerConfig | null> {
     try {
