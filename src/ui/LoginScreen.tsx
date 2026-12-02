@@ -5,8 +5,17 @@ import { Brand } from './Sidebar'
 
 type Credentials = { url: string; key: string; authMode?: 'password' | 'github' | 'session' }
 type AuthConfig = { password_login_enabled: boolean; github_sso_enabled: boolean }
-type LoadedAuthConfig = { url: string; config: AuthConfig }
+type AuthConfigState =
+  | { url: string; status: 'loading' }
+  | { url: string; status: 'ready'; config: AuthConfig }
+  | { url: string; status: 'error' }
 const AUTH_CONFIG_TIMEOUT_MS = 10_000
+
+function isAuthConfig(value: unknown): value is AuthConfig {
+  return typeof value === 'object' && value !== null &&
+    'password_login_enabled' in value && typeof value.password_login_enabled === 'boolean' &&
+    'github_sso_enabled' in value && typeof value.github_sso_enabled === 'boolean'
+}
 
 export function SessionRestoreScreen() {
   return <main className="login-page"><div className="loading-line"><span className="live-dot" />Loading…</div></main>
@@ -21,32 +30,37 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, onCredentia
   onSubmit: React.FormEventHandler<HTMLFormElement>
   onGitHubSignIn: () => void
 }) {
-  const [loadedAuthConfig, setLoadedAuthConfig] = useState<LoadedAuthConfig | null>(null)
+  const [authConfigState, setAuthConfigState] = useState<AuthConfigState | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const normalizedURL = normalizeServiceURL(credentials.url)
-  const authConfig = loadedAuthConfig?.url === normalizedURL ? loadedAuthConfig.config : null
+  const currentAuthState = authConfigState?.url === normalizedURL ? authConfigState : null
+  const authConfig = currentAuthState?.status === 'ready' ? currentAuthState.config : null
   const selectedURL = serviceURLs.includes(normalizedURL) ? normalizedURL : '__custom'
 
   useEffect(() => {
     let active = true
     const serviceURL = normalizeServiceURL(credentials.url)
     if (!serviceURL) {
-      setLoadedAuthConfig({ url: normalizedURL, config: { password_login_enabled: true, github_sso_enabled: false } })
+      setAuthConfigState({ url: normalizedURL, status: 'error' })
       return
     }
+    setAuthConfigState({ url: serviceURL, status: 'loading' })
     const controller = new AbortController()
     const timeoutID = window.setTimeout(() => controller.abort(), AUTH_CONFIG_TIMEOUT_MS)
     fetch(`${serviceURL}/api/v1/auth/config`, { signal: controller.signal }).then(async (response) => {
       if (!response.ok) throw new Error('auth config unavailable')
-      return response.json() as Promise<AuthConfig>
-    }).then((config) => { if (active) setLoadedAuthConfig({ url: normalizedURL, config }) }).catch(() => {
-      if (active) setLoadedAuthConfig({ url: normalizedURL, config: { password_login_enabled: true, github_sso_enabled: false } })
+      const config: unknown = await response.json()
+      if (!isAuthConfig(config)) throw new Error('invalid auth config')
+      return config
+    }).then((config) => { if (active) setAuthConfigState({ url: serviceURL, status: 'ready', config }) }).catch(() => {
+      if (active) setAuthConfigState({ url: serviceURL, status: 'error' })
     }).finally(() => window.clearTimeout(timeoutID))
     return () => {
       active = false
       controller.abort()
       window.clearTimeout(timeoutID)
     }
-  }, [normalizedURL])
+  }, [normalizedURL, retryCount])
 
   return <main className="login-page">
     <div className="login-card">
@@ -74,8 +88,10 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, onCredentia
         {authConfig?.password_login_enabled && <label>API key<span className="input-icon"><KeyRound size={16} />
           <input required type="password" name="password" autoComplete="current-password" placeholder="Paste your service API key" value={credentials.key} onChange={(event) => onCredentialsChange({ ...credentials, key: event.target.value })} />
         </span></label>}
+        {currentAuthState?.status === 'loading' && <p className="loading-line" role="status"><LoaderCircle size={16} className="spin" />Checking sign-in options…</p>}
+        {currentAuthState?.status === 'error' && <div className="error-text" role="alert"><p>Could not load sign-in options. Check the service URL and try again. If the URL is correct, check that the service is reachable and allows this dashboard origin.</p><button className="button secondary" type="button" onClick={() => setRetryCount((count) => count + 1)}>Retry sign-in options</button></div>}
         {error && <p className="error-text">{error}</p>}
-        {(authConfig === null || authConfig.password_login_enabled) && <button className="button primary full" disabled={busy || authConfig === null}>{busy ? <><LoaderCircle size={16} className="spin" />Connecting…</> : authConfig === null ? <><LoaderCircle size={16} className="spin" />Checking sign-in options…</> : <>Connect to service<ArrowUpRight size={16} /></>}</button>}
+        {authConfig?.password_login_enabled && <button className="button primary full" disabled={busy}>{busy ? <><LoaderCircle size={16} className="spin" />Connecting…</> : <>Connect to service<ArrowUpRight size={16} /></>}</button>}
         {authConfig?.github_sso_enabled && <button className="button primary full" type="button" disabled={busy || !normalizedURL} onClick={onGitHubSignIn}><Github size={16} />Continue with GitHub</button>}
       </form>
       {authConfig?.password_login_enabled && <p className="login-foot"><Shield size={14} /> Your API key stays in this browser tab session.</p>}
