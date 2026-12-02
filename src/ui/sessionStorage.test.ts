@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearSavedSession, saveSession } from './sessionStorage'
+import { clearSavedSession, saveSession, startGitHubSignIn } from './sessionStorage'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -12,6 +12,16 @@ describe('session storage recovery', () => {
 
     expect(saveSession('peerimeter.session', { url: 'https://service.example', authMode: 'session' })).toBe(false)
     expect(clearSavedSession('peerimeter.session')).toBe(false)
+  })
+
+  it('does not redirect to GitHub when session recovery state cannot be saved', () => {
+    const redirect = vi.fn()
+    vi.stubGlobal('sessionStorage', {
+      setItem: () => { throw new DOMException('Denied', 'SecurityError') },
+    })
+
+    expect(startGitHubSignIn('peerimeter.session', { url: 'https://service.example', authMode: 'session' }, redirect)).toBe(false)
+    expect(redirect).not.toHaveBeenCalled()
   })
 
   it('saves and clears session recovery data when storage is available', () => {

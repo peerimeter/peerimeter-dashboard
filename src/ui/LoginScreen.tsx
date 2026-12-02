@@ -94,7 +94,7 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
         {currentAuthState?.status === 'error' && <div className="error-text" role="alert"><p>Could not load sign-in options. Check the service URL and try again. If the URL is correct, check that the service is reachable and allows this dashboard origin.</p><button className="button secondary" type="button" onClick={() => setRetryCount((count) => count + 1)}>Retry sign-in options</button></div>}
         {error && <p className="error-text">{error}</p>}
         {authConfig?.password_login_enabled && <button className="button primary full" disabled={busy}>{busy ? <><LoaderCircle size={16} className="spin" />Connecting…</> : <>Connect to service<ArrowUpRight size={16} /></>}</button>}
-        {authConfig?.github_sso_enabled && <button className="button primary full" type="button" disabled={busy || !normalizedURL} onClick={onGitHubSignIn}><Github size={16} />Continue with GitHub</button>}
+        {authConfig?.github_sso_enabled && <button className="button primary full" type="button" disabled={busy || !normalizedURL || Boolean(sessionStorageWarning)} onClick={onGitHubSignIn}><Github size={16} />Continue with GitHub</button>}
       </form>
       {authConfig?.password_login_enabled && <p className="login-foot"><Shield size={14} /> Your API key stays in this browser tab session.</p>}
     </div>

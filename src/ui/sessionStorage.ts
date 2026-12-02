@@ -15,3 +15,9 @@ export function clearSavedSession(key: string) {
     return false
   }
 }
+
+export function startGitHubSignIn(key: string, credentials: unknown, redirect: () => void) {
+  if (!saveSession(key, credentials)) return false
+  redirect()
+  return true
+}
