@@ -59,7 +59,7 @@ export function PeersTableSection({ selected, peers, peerNames, filteredPeers, p
 
 function PeerTableSkeleton() {
   return <div className="table-wrap peer-skeleton" role="status" aria-label="Loading peers">
-    <table aria-hidden="true"><thead><tr><th>PEER</th><th>AGENT VERSION</th><th>LAST ACTIVE</th><th>TUNNEL ADDRESS</th><th>ENDPOINT</th><th>LISTEN PORT</th><th></th></tr></thead><tbody>
+    <table aria-hidden="true"><thead><tr><th>PEER</th><th>AGENT VERSION</th><th>LAST SYNC</th><th>TUNNEL ADDRESS</th><th>ENDPOINT</th><th>LISTEN PORT</th><th></th></tr></thead><tbody>
       {[0, 1, 2, 3].map((row) => <tr key={row}>
         <td><div className="peer-name"><span className="skeleton-avatar" /><span className="skeleton-copy"><span className="skeleton-bar skeleton-peer-title" /><span className="skeleton-bar skeleton-peer-subtitle" /></span></div></td>
         <td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-endpoint" /></td><td><span className="skeleton-bar skeleton-port" /></td><td><span className="skeleton-bar skeleton-action" /></td>
@@ -73,7 +73,7 @@ function PeerLoadError({ onRefresh }: { onRefresh: () => void }) {
 }
 
 function EmptyPeerList({ onJoin }: { onJoin: () => void }) {
-  return <div className="empty-state"><div className="empty-icon"><Cpu size={21} /></div><h3>No peers connected yet</h3><p>Add a peer to get its install and join commands.</p><button className="button primary" onClick={onJoin}><Plus size={15} /> Add a peer</button></div>
+  return <div className="empty-state"><div className="empty-icon"><Cpu size={21} /></div><h3>No peers registered yet</h3><p>Add a peer to get its install and join commands.</p><button className="button primary" onClick={onJoin}><Plus size={15} /> Add a peer</button></div>
 }
 
 function formatLastActive(value?: string): { label: string; dateTime?: string; title?: string } {
@@ -119,7 +119,7 @@ function PeerTable({ peers, peerNames, search, onOpenPeer }: {
   onOpenPeer: (peer: Peer) => void
 }) {
   return <div className="table-wrap">
-    <table><thead><tr><th>PEER</th><th>AGENT VERSION</th><th>LAST ACTIVE</th><th>TUNNEL ADDRESS</th><th>ENDPOINT</th><th>LISTEN PORT</th><th></th></tr></thead><tbody>
+    <table><thead><tr><th>PEER</th><th>AGENT VERSION</th><th>LAST SYNC</th><th>TUNNEL ADDRESS</th><th>ENDPOINT</th><th>LISTEN PORT</th><th></th></tr></thead><tbody>
       {peers.map((peer) => <tr key={peer.node_id} onClick={() => onOpenPeer(peer)}>
         <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{peerNames[peer.node_id] || peer.node_id}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
         <td>{peer.agent_cli_version ?? '—'}</td>

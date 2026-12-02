@@ -23,6 +23,10 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
+    if (url.pathname === '/api/v1/auth/config') {
+      await route.fulfill({ json: { password_login_enabled: true, github_sso_enabled: false } })
+      return
+    }
     if (url.pathname === '/api/v1/auth/login' && request.method() === 'POST') {
       const { api_key: apiKey } = request.postDataJSON()
       sessionAuthenticated = apiKey === 'test-api-key'
@@ -85,6 +89,8 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   await demoPause(page)
   await expect(page.getByRole('row').filter({ hasText: 'workstation-1' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()
+  await expect(page.getByText('Registered peers')).toBeVisible()
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('peerimeter.session'))).toContain('"authMode":"session"')
   expect(await page.evaluate(() => sessionStorage.getItem('peerimeter.session'))).not.toContain('test-api-key')
   await expect(page.getByText('superadmin')).toBeVisible()
@@ -106,6 +112,7 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   await page.getByRole('row', { name: /workstation-1/ }).click()
   await expect(page.getByRole('heading', { name: 'workstation-1' })).toBeVisible()
+  await expect(page.getByText(/does not revoke the network join token/i)).toBeVisible()
   await demoPause(page)
   await expect(page.getByText('Primary interface')).toBeVisible()
   await expect(page.getByText(/en0.*192.168.1.10\/24/)).toBeVisible()
@@ -149,6 +156,9 @@ test('API-key login, network creation, peer editing, and platform join commands'
 })
 
 test('invalid API key stays on the login screen and shows the service error', async ({ page }) => {
+  await page.route('**/api/v1/auth/config', async (route) => {
+    await route.fulfill({ json: { password_login_enabled: true, github_sso_enabled: false } })
+  })
   await page.route('**/api/v1/auth/login', async (route) => {
     await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'unauthorized' }) })
   })
@@ -158,6 +168,31 @@ test('invalid API key stays on the login screen and shows the service error', as
   await page.getByRole('button', { name: 'Connect to service' }).click()
   await expect(page.getByText('unauthorized')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Connect to service' })).toBeVisible()
+})
+
+test('auth discovery errors are shown and can be retried', async ({ page }) => {
+  let requests = 0
+  await page.route('**/api/v1/auth/config', async (route) => {
+    const requestURL = new URL(route.request().url())
+    if (requestURL.origin === 'http://127.0.0.1:5173') {
+      await route.fulfill({ json: { password_login_enabled: true, github_sso_enabled: false } })
+      return
+    }
+    requests += 1
+    if (requests === 1) {
+      await route.fulfill({ status: 503 })
+      return
+    }
+    await route.fulfill({ json: { password_login_enabled: false, github_sso_enabled: true } })
+  })
+
+  await page.goto('/')
+  await page.getByRole('textbox', { name: 'Service URL' }).fill('https://service.example.test')
+  await expect(page.getByRole('alert')).toContainText('Could not load sign-in options')
+  await expect(page.getByLabel('API key')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Retry sign-in options' }).click()
+  await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Service URL' })).toBeEnabled()
 })
 
 test('restored GitHub session displays the username and sign-in method', async ({ page }) => {

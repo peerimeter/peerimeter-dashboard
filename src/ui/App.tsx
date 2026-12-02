@@ -47,7 +47,7 @@ export function App() {
           <div>
             <div className="eyebrow">NETWORK OVERVIEW <span className="heading-dot">/</span> {selected.id}</div>
             <h1>{selected.name}</h1>
-            <p>Manage the peers connected to this network.</p>
+            <p>Manage peer registrations for this network.</p>
           </div>
           <button className="button primary" onClick={() => void showJoin()}>
             <Plus size={16} /> Add a peer

@@ -162,9 +162,9 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
       <span>Public key <code>{shortKey(active.public_key)}</code></span>
       <span>Listen port <code>{active.listen_port ?? '—'}</code></span>
     </div>
-    <p className="readonly-note">Deleting this peer revokes its registration and removes its saved details. The agent must join this network again to reconnect.</p>
+    <p className="readonly-note">Deleting this record removes its registration and saved details. This does not revoke the network join token, and this action does not confirm that existing WireGuard traffic has stopped.</p>
     <ModalError error={error} />
-    {confirmingDelete && <p className="delete-confirmation" role="alert">Delete <b>{active.node_id}</b> from this network? This action cannot be undone.</p>}
+    {confirmingDelete && <p className="delete-confirmation" role="alert">Delete the registration for <b>{active.node_id}</b>? The network join token will remain valid, so a device with that token can register again.</p>}
     <div className="modal-actions">
       {confirmingDelete ? (
         <>
