@@ -4,6 +4,7 @@ const initialNetwork = { version: 1, id: 'office', name: 'Office mesh', cidr: '1
 const registeredPeer = {
   version: 1,
   node_id: 'workstation-1',
+  name: 'Workstation',
   public_key: 'AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   tunnel_address: '10.90.0.1',
   listen_port: 51820,
@@ -91,6 +92,8 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   await demoPause(page)
   await expect(page.getByRole('row').filter({ hasText: 'workstation-1' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'Workstation' })).toBeVisible()
+  await expect.poll(() => peerConfigRequests).toBe(0)
   await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()
   await expect(page.getByText('Registered peers')).toBeVisible()
   for (const width of [320, 390]) {

@@ -2,6 +2,7 @@ export type Network = { version: number; id: string; name: string; cidr: string 
 export type Peer = {
   version: number
   node_id: string
+  name?: string
   public_key: string
   last_active?: string
   tunnel_address?: string
