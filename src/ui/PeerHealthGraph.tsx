@@ -191,7 +191,7 @@ function drawEdge(context: CanvasRenderingContext2D, edge: Edge, width: number, 
   const x = Math.cos(angle)
   const y = Math.sin(angle)
   const end = { x: origin.x + (target.x - origin.x) * 0.76 - y * 5, y: origin.y + (target.y - origin.y) * 0.76 + x * 5 }
-  const colors = { healthy: '#53d9aa', degraded: '#efb56c', unknown: '#a49bb5' }
+  const colors = { healthy: '#53d9aa', degraded: '#efb56c', unknown: '#aeb4bf' }
   context.strokeStyle = colors[edge.state]
   context.globalAlpha = edge.selected ? 0.95 : 0.34
   context.lineWidth = edge.selected ? 2 : 1
