@@ -3,6 +3,7 @@ import { defaultServiceURL, joinCommands, rememberServiceURL, savedServiceURLs, 
 import type { AuthSession, Network, Peer, PeerConfig } from '../api'
 import { slug } from './format'
 import { clearSavedSession, saveSession, startGitHubSignIn } from './sessionStorage'
+import { loadMissingPeerNames } from './peerNames'
 
 type Credentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
 const SESSION_STORAGE_KEY = 'peerimeter.session'
@@ -144,11 +145,13 @@ export function useDashboardController() {
   const filteredPeers = peers.filter((peer) => `${peerNames[peer.node_id] ?? ''} ${peer.node_id} ${peer.tunnel_address ?? ''} ${peer.public_key}`.toLowerCase().includes(search.toLowerCase()))
   const join = useMemo(() => joinToken && selected ? joinCommands() : null, [joinToken, selected])
 
-  async function loadPeers(client: ServiceAPI, networkID: string, isCurrent = () => true) {
+  async function loadPeers(client: ServiceAPI, networkID: string, isCurrent = () => true, preserveExisting = false) {
     const isPeerLoadCurrent = beginRequest(peerLoadID)
     const nameEditSnapshot = { ...peerNameEditID.current }
-    setPeers([])
-    setPeerNames({})
+    if (!preserveExisting) {
+      setPeers([])
+      setPeerNames({})
+    }
     setPeersLoading(Boolean(networkID))
     setPeersLoadFailed(false)
     if (!networkID) return
@@ -157,17 +160,17 @@ export function useDashboardController() {
       if (!isPeerLoadCurrent() || !isCurrent()) return
       setPeers(nextPeers)
       setPeersLoading(false)
-      const names = await Promise.all(nextPeers.map(async (peer) => {
-        try {
-          const config = await client.peerConfig(networkID, peer.node_id)
-          return [peer.node_id, String(config?.name || peer.node_id)] as const
-        } catch { return [peer.node_id, peer.node_id] as const }
-      }))
+      const { names, failures } = await loadMissingPeerNames(networkID, nextPeers, preserveExisting ? peerNames : {}, (id, nodeID) => client.peerConfig(id, nodeID))
       if (isPeerLoadCurrent() && isCurrent()) {
-        setPeerNames((previous) => ({
-          ...previous,
-          ...Object.fromEntries(names.filter(([nodeID]) => (peerNameEditID.current[nodeID] ?? 0) === (nameEditSnapshot[nodeID] ?? 0))),
-        }))
+        const peerIDs = new Set(nextPeers.map((peer) => peer.node_id))
+        setPeerNames((previous) => {
+          const next = Object.fromEntries(Object.entries(preserveExisting ? previous : {}).filter(([nodeID]) => peerIDs.has(nodeID)))
+          for (const [nodeID, name] of Object.entries(names)) {
+            if ((peerNameEditID.current[nodeID] ?? 0) === (nameEditSnapshot[nodeID] ?? 0)) next[nodeID] = name
+          }
+          return next
+        })
+        if (failures.length > 0) setError(`Could not load the name for ${failures.length} peer${failures.length === 1 ? '' : 's'}.`)
       }
     } catch (cause) {
       if (isPeerLoadCurrent() && isCurrent()) {
@@ -184,8 +187,6 @@ export function useDashboardController() {
     const isRefreshCurrent = () => isRefreshRequestCurrent() && isCurrent()
     const isVersionRequestCurrent = beginRequest(serviceVersionLoadID, sessionID)
     peerLoadID.current++
-    setPeers([])
-    setPeerNames({})
     setPeersLoading(true)
     setPeersLoadFailed(false)
     setNetworksLoading(true)
@@ -210,8 +211,13 @@ export function useDashboardController() {
       setNetworksLoadFailed(false)
       setNetworks(items)
       const nextID = items.some((network) => network.id === networkID) ? networkID : items[0]?.id ?? ''
+      const preserveSelectedNetwork = nextID !== '' && nextID === selectedIDRef.current
+      if (!preserveSelectedNetwork) {
+        setPeers([])
+        setPeerNames({})
+      }
       setSelectedID(nextID)
-      void loadPeers(client, nextID, isRefreshCurrent)
+      void loadPeers(client, nextID, isRefreshCurrent, preserveSelectedNetwork)
     } catch (cause) {
       if (isRefreshCurrent()) {
         setPeersLoading(false)
@@ -333,7 +339,7 @@ export function useDashboardController() {
     }
     const client = api
     setBusy(true)
-    try { await loadPeers(client, id, isSelectionCurrent) }
+    try { await loadPeers(client, id, isSelectionCurrent, id === selectedIDRef.current) }
     finally { if (isSelectionCurrent()) setBusy(false) }
   }
 
@@ -424,7 +430,7 @@ export function useDashboardController() {
         peerLoadID.current++
         peerNameEditID.current = { ...peerNameEditID.current, [peerID]: (peerNameEditID.current[peerID] ?? 0) + 1 }
         setPeerNames((previous) => { const next = { ...previous }; delete next[peerID]; return next })
-        await loadPeers(client, networkID, () => isDeleteSessionCurrent() && selectedIDRef.current === networkID)
+        await loadPeers(client, networkID, () => isDeleteSessionCurrent() && selectedIDRef.current === networkID, true)
       }
     } catch (cause) { if (isDeleteSessionCurrent()) setError(cause instanceof Error ? cause.message : 'Could not delete peer') }
     finally {
