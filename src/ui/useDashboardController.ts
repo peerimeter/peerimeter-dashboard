@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultServiceURL, joinCommands, rememberServiceURL, savedServiceURLs, ServiceAPI } from '../api'
 import type { AuthSession, Network, Peer, PeerConfig } from '../api'
 import { slug } from './format'
+import { clearSavedSession, saveSession } from './sessionStorage'
 
 type Credentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
 const SESSION_STORAGE_KEY = 'peerimeter.session'
 const COPY_RESET_MS = 1_800
 const SESSION_RESTORE_TIMEOUT_MS = 8_000
 const configuredServiceURL = import.meta.env.VITE_SERVICE_URL
+const SESSION_STORAGE_WARNING = 'This tab cannot save session recovery data. Your current session still works, but refreshing may require signing in again.'
 type RequestCounter = React.MutableRefObject<number>
 
 function beginRequest(counter: RequestCounter, sessionCounter?: RequestCounter) {
@@ -82,6 +84,10 @@ const peerDeletionKey = (serviceID: string, networkID: string, peerID: string) =
 
 export function useDashboardController() {
   const [credentials, setCredentials] = useState(saved)
+  const [sessionStorageUnavailable, setSessionStorageUnavailable] = useState(() => {
+    try { sessionStorage.getItem(SESSION_STORAGE_KEY); return false }
+    catch { return true }
+  })
   const [serviceURLs, setServiceURLs] = useState(() => savedServiceURLs(configuredServiceURL, location.origin))
   const [checkingSession, setCheckingSession] = useState(() => {
     const current = saved()
@@ -231,7 +237,7 @@ export function useDashboardController() {
     let restoreActive = true
     const timeoutID = window.setTimeout(() => {
       restoreActive = false
-      sessionStorage.removeItem(SESSION_STORAGE_KEY)
+      if (!clearSavedSession(SESSION_STORAGE_KEY)) setSessionStorageUnavailable(true)
       setCredentials({ url: current.url, key: '' })
       setError('Could not restore your session. Please sign in again.')
       setBusy(false)
@@ -252,14 +258,14 @@ export function useDashboardController() {
       await refresh(restoredClient, '', () => restoreActive, items)
       if (!restoreActive) return
       setCredentials({ url: current.url, key: '', authMode: 'session' })
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ url: current.url, key: '', authMode: 'session' }))
+      if (!saveSession(SESSION_STORAGE_KEY, { url: current.url, key: '', authMode: 'session' })) setSessionStorageUnavailable(true)
       setUsername(restoredSession.username)
       setAuthMethod(restoredSession.auth_method)
       setAPI(restoredClient)
       setCheckingSession(false)
     }).catch(() => {
       if (!restoreActive) return
-      sessionStorage.removeItem(SESSION_STORAGE_KEY)
+      if (!clearSavedSession(SESSION_STORAGE_KEY)) setSessionStorageUnavailable(true)
       setCredentials({ url: current.url, key: '' })
       setError('Could not restore your session. Please sign in again.')
       setCheckingSession(false)
@@ -286,7 +292,7 @@ export function useDashboardController() {
       await client.verify()
       if (!isSignInCurrent()) return
       const sessionCredentials = { url: signedInCredentials.url, key: '', authMode: 'session' as const }
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionCredentials))
+      if (!saveSession(SESSION_STORAGE_KEY, sessionCredentials)) setSessionStorageUnavailable(true)
       setCredentials(sessionCredentials)
       setUsername(verifiedSession.username)
       setAuthMethod(verifiedSession.auth_method)
@@ -301,7 +307,7 @@ export function useDashboardController() {
     const targetURL = credentials.url.trim()
     if (!targetURL) return
     const githubCredentials = { url: targetURL, key: '', authMode: 'session' as const }
-    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(githubCredentials))
+    if (!saveSession(SESSION_STORAGE_KEY, githubCredentials)) setSessionStorageUnavailable(true)
     location.assign(`${targetURL.replace(/\/+$/, '')}/auth/github/login`)
   }
 
@@ -479,7 +485,7 @@ export function useDashboardController() {
       setBusy(false)
     }
     sessionID.current++; refreshLoadID.current++; peerLoadID.current++; peerConfigLoadID.current++; joinLoadID.current++
-    sessionStorage.removeItem(SESSION_STORAGE_KEY)
+    if (!clearSavedSession(SESSION_STORAGE_KEY)) setSessionStorageUnavailable(true)
     setAPI(null)
     setUsername('')
     setAuthMethod('api_key')
@@ -500,7 +506,7 @@ export function useDashboardController() {
   }
 
   return {
-    credentials, setCredentials, serviceURLs, checkingSession, api, username, authMethod, networks,
+    credentials, setCredentials, serviceURLs, checkingSession, sessionStorageUnavailable, sessionStorageWarning: SESSION_STORAGE_WARNING, api, username, authMethod, networks,
     serviceVersion, serviceVersionLoading, selectedID, peers, peersLoading,
     peersLoadFailed, networksLoading, networksLoadFailed, peerNames, active,
     modal, peerConfig, peerConfigLoaded, peerConfigLoadFailed, joinToken,
