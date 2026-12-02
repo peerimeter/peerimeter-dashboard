@@ -20,6 +20,7 @@ test('API-key login, network creation, peer editing, and platform join commands'
   let networks = [initialNetwork]
   let savedPeer: Record<string, unknown> | null = null
   let sessionAuthenticated = false
+  let peerConfigRequests = 0
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -63,6 +64,7 @@ test('API-key login, network creation, peer editing, and platform join commands'
       return
     }
     if (url.pathname === '/api/v1/networks/office/nodes/workstation-1/config' && request.method() === 'GET') {
+      peerConfigRequests++
       if (savedPeer) await route.fulfill({ json: savedPeer })
       else if (process.env.PEERIMETER_DEMO) await route.fulfill({ json: { version: 1 } })
       else await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'configuration not found' }) })
@@ -91,6 +93,15 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await expect(page.getByRole('row').filter({ hasText: 'workstation-1' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()
   await expect(page.getByText('Registered peers')).toBeVisible()
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: 'TUNNEL ADDRESS' })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: 'ENDPOINT' })).toBeHidden()
+    const peerTable = page.locator('.peer-table')
+    expect(await peerTable.evaluate((table) => table.parentElement!.scrollWidth <= table.parentElement!.clientWidth)).toBe(true)
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('peerimeter.session'))).toContain('"authMode":"session"')
   expect(await page.evaluate(() => sessionStorage.getItem('peerimeter.session'))).not.toContain('test-api-key')
   await expect(page.getByText('superadmin')).toBeVisible()
@@ -110,12 +121,21 @@ test('API-key login, network creation, peer editing, and platform join commands'
 
   await page.getByRole('button', { name: 'Office mesh' }).click()
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
-  await page.getByRole('row', { name: /workstation-1/ }).click()
+  const peerRow = page.getByRole('row', { name: /workstation-1/ })
+  await peerRow.focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'workstation-1' })).toBeVisible()
+  expect(peerConfigRequests).toBe(1)
   await expect(page.getByText(/does not revoke the network join token/i)).toBeVisible()
   await demoPause(page)
   await expect(page.getByText('Primary interface')).toBeVisible()
   await expect(page.getByText(/en0.*192.168.1.10\/24/)).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).first().click()
+  const editPeerButton = page.getByRole('button', { name: 'Edit workstation-1' })
+  await editPeerButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'workstation-1' })).toBeVisible()
+  expect(peerConfigRequests).toBe(2)
   await page.getByLabel('Display name').fill('Design Mac')
   await page.getByLabel('Notes').fill('Studio workstation')
   await page.getByRole('button', { name: 'Save details' }).click()

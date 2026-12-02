@@ -63,7 +63,7 @@ export function PeersTableSection({ selected, peers, peerNames, filteredPeers, p
 
 function PeerTableSkeleton() {
   return <div className="table-wrap peer-skeleton" role="status" aria-label="Loading peers">
-    <table aria-hidden="true"><thead><tr><th>PEER</th><th>AGENT VERSION</th><th>LAST SYNC</th><th>TUNNEL ADDRESS</th><th>ENDPOINT</th><th>LISTEN PORT</th><th></th></tr></thead><tbody>
+    <table className="peer-table" aria-hidden="true"><thead><tr><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
       {[0, 1, 2, 3].map((row) => <tr key={row}>
         <td><div className="peer-name"><span className="skeleton-avatar" /><span className="skeleton-copy"><span className="skeleton-bar skeleton-peer-title" /><span className="skeleton-bar skeleton-peer-subtitle" /></span></div></td>
         <td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-endpoint" /></td><td><span className="skeleton-bar skeleton-port" /></td><td><span className="skeleton-bar skeleton-action" /></td>
@@ -123,15 +123,28 @@ function PeerTable({ peers, peerNames, search, onOpenPeer }: {
   onOpenPeer: (peer: Peer) => void
 }) {
   return <div className="table-wrap">
-    <table><thead><tr><th>PEER</th><th>AGENT VERSION</th><th>LAST SYNC</th><th>TUNNEL ADDRESS</th><th>ENDPOINT</th><th>LISTEN PORT</th><th></th></tr></thead><tbody>
-      {peers.map((peer) => <tr key={peer.node_id} onClick={() => onOpenPeer(peer)}>
-        <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{peerNames[peer.node_id] || peer.node_id}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
+    <table className="peer-table"><thead><tr><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
+      {peers.map((peer) => {
+        const displayName = peerNames[peer.node_id] || peer.node_id
+        return <tr
+          key={peer.node_id}
+          tabIndex={0}
+          aria-label={`Open details for ${displayName}`}
+          onClick={() => onOpenPeer(peer)}
+          onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            onOpenPeer(peer)
+          }}
+        >
+        <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{displayName}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
         <td>{peer.agent_cli_version ?? '—'}</td>
         <td><LastActive value={peer.last_active} /></td>
         <td><code>{peer.tunnel_address ?? '—'}</code></td>
         <td><span className="endpoint"><i />{peer.public_endpoint || peer.local_addresses?.[0] || 'No address'}</span></td>
-        <td>{peer.listen_port ?? '—'}</td><td><button className="row-action" aria-label={`Edit ${peer.node_id}`}><ChevronRight size={16} /></button></td>
-      </tr>)}
+        <td>{peer.listen_port ?? '—'}</td><td><button type="button" className="row-action" aria-label={`Edit ${displayName}`} onClick={(event) => { event.stopPropagation(); onOpenPeer(peer) }}><ChevronRight size={16} /></button></td>
+      </tr>})}
     </tbody></table>
     {peers.length === 0 && <div className="no-results">No peers match “{search}”.</div>}
   </div>
