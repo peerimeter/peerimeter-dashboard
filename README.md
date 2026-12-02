@@ -17,33 +17,68 @@ the paths in both directions. A missing or expired report displays as
 counts separate from connection health.
 
 The dashboard follows the service's current API. API-key sign-in is controlled
-by the service and defaults off when GitHub SSO is configured. GitHub SSO only
-admits active members of the configured organization team. API keys and the
-selected auth mode are kept in browser `sessionStorage` for the active tab
-session; GitHub sessions use an HttpOnly service cookie. Peer
-registration details are read-only. The dashboard saves a display name and
-notes as the peer's version 1 node config document. Deleting a peer revokes its
-registration and removes its saved node config; the agent must join again to
-reconnect. Network deletion and network edits are not supported by the current
-API.
+by the service and defaults off when GitHub SSO is configured. The dashboard
+uses the entered API key to exchange it for a signed, HttpOnly service cookie.
+After a successful exchange, the key is cleared from the dashboard's
+credentials; tab-scoped `sessionStorage` keeps the service URL and auth mode so
+the tab can restore the cookie session after a reload. The API key is not saved
+there. The signed cookie expires after 12 hours. GitHub SSO admits active
+members of the configured organization team and uses the same service cookie
+session. GitHub sign-in needs `sessionStorage` for its OAuth return state; if
+the browser denies storage, API-key sign-in and an already active cookie
+session still work, but GitHub sign-in is unavailable and a reload may require
+signing in again.
 
-The service does not enable cross-origin browser requests by default. Set
-`PEERIMETER_CORS_ALLOWED_ORIGINS` in the service environment to a comma-separated
-list of exact dashboard origins (scheme and host, optional port; no path or
-wildcard) when hosting the app separately. The dashboard origin must be
-included. Alternatively, serve this static app and the service API behind one
-HTTPS origin with a reverse proxy forwarding `/api/` and `/auth/` to
-`peerimeter-service`.
-The API key is a shared credential; use HTTPS and restrict access to trusted
-dashboard origins.
+Peer registration details are read-only. The dashboard saves a display name
+and notes as the peer's version 1 node config document. Deleting a peer removes
+its registration and saved node config, but does not revoke the network's
+shared join token; an agent must join again to register. Network deletion and
+network edits are not supported by the current API.
 
-Join commands obtain the network-specific bundle on demand; the bundle carries
-the network ID so the agent does not need a separate network flag. The token
-contains the same shared service API key, so keep it private and do not paste it
-into public logs or tickets. The commands prompt for the token without echoing
-it or placing it in shell history. The agent stores the token in its protected
-state directory after joining. The agent join runs with
-administrator privileges on Windows and root privileges on Linux/macOS.
+## Production deployment and browser authentication
+
+Serving the static dashboard and service API through one HTTPS origin is the
+simplest deployment. The dashboard defaults its API URL to its own origin, so
+configure the reverse proxy to serve the dashboard files and forward these
+paths to `peerimeter-service`:
+
+| Public path | Upstream | Purpose |
+| --- | --- | --- |
+| `/` and static assets | Dashboard static files | Login screen and UI |
+| `/api/` | Peerimeter Service | API and cookie session requests |
+| `/auth/` | Peerimeter Service | GitHub OAuth login and callback |
+
+Set `PEERIMETER_PUBLIC_API_URL` to the public HTTPS origin exposed by the
+proxy. Keep both services behind the trusted proxy and restrict direct access
+to the service and static development server.
+
+For a separately hosted dashboard and service, build the dashboard with
+`VITE_SERVICE_URL` set to the service's public URL. Set
+`PEERIMETER_CORS_ALLOWED_ORIGINS` to a comma-separated list of the exact
+dashboard origins, including scheme and optional port, with no path or
+wildcard. Browser requests include credentials, so the service must allow the
+exact dashboard origin for cookie-session requests. The service sets `Secure`
+and `SameSite=None` session cookies for HTTPS URLs so cross-origin requests can
+send the session. Browser privacy settings may still block cookies when
+the dashboard and API are on different sites. Test sign-in, session restore,
+and sign-out in the browsers you support; prefer the same-origin proxy setup
+when cross-site cookies are unavailable.
+
+Sessions are signed and stateless. All service instances must share
+`PEERIMETER_AUTH_SESSION_SECRET` (or, when it is derived, the same management
+API key). Sign-out clears the current browser's cookie, but a copied cookie
+remains valid until its 12-hour expiry or signing-secret rotation. The current
+service does not rate-limit the login endpoints; configure request limits for
+`POST /api/v1/auth/login` and `GET /auth/github/login` at the trusted reverse
+proxy. Keep the shared management API key private and use HTTPS.
+
+Join commands obtain a network-specific bundle on demand. The bundle carries
+the network ID and a derived enrollment token scoped to that network; the token
+is not the shared management API key. Treat it as a credential: do not paste it
+into public logs or tickets. The commands prompt for it without echoing it or
+placing it in shell history, and the agent stores it in its protected state
+directory after joining. Agent join requires administrator privileges on
+Windows and root privileges on Linux/macOS.
 
 ## Development
 
