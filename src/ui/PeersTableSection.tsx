@@ -47,13 +47,17 @@ export function PeersTableSection({ selected, peers, peerNames, filteredPeers, p
         <button className="button secondary compact" onClick={onJoin}><Plus size={15} /> Add peer</button>
       </div>
     </div>
-    {peersLoading
+    {peersLoading && peers.length === 0
       ? <PeerTableSkeleton />
-      : peersLoadFailed
+      : peersLoadFailed && peers.length === 0
         ? <PeerLoadError onRefresh={onRefresh} />
         : peers.length === 0
           ? <EmptyPeerList onJoin={onJoin} />
-          : <PeerTable peers={filteredPeers} peerNames={peerNames} search={search} onOpenPeer={onOpenPeer} />}
+          : <>
+            {peersLoading && <p className="small" role="status">Refreshing peers…</p>}
+            {peersLoadFailed && <PeerLoadError onRefresh={onRefresh} />}
+            <PeerTable peers={filteredPeers} peerNames={peerNames} search={search} onOpenPeer={onOpenPeer} />
+          </>}
   </section>
 }
 
