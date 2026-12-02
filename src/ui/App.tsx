@@ -34,15 +34,15 @@ export function App() {
         </div>
         <div className="top-actions">
           <span className="secure-pill"><span className="live-dot" /> API connected</span>
-          <button className="icon-button" title="Refresh" onClick={() => void refresh()}>
+          <button className="icon-button" aria-label="Refresh data" onClick={() => void refresh()}>
             <RefreshCw size={16} className={busy ? 'spin' : ''} />
           </button>
           <div className="avatar">P</div>
         </div>
       </header>
       {sessionStorageUnavailable && <div className="alert" role="status">{sessionStorageWarning}</div>}
-      {error && <div className="alert error-alert"><span>{error}</span><button onClick={() => setError('')}><X size={15} /></button></div>}
-      {notice && <div className="alert success-alert"><Check size={15} /><span>{notice}</span><button onClick={() => setNotice('')}><X size={15} /></button></div>}
+      {error && <div className="alert error-alert" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button></div>}
+      {notice && <div className="alert success-alert" role="status"><Check size={15} /><span>{notice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setNotice('')}><X size={15} /></button></div>}
       {!selected ? <WelcomeSection loading={networksLoading} failed={networksLoadFailed} onRefresh={() => void refresh()} onCreateNetwork={openNetworkModal} /> : <>
         <section className="page-heading">
           <div>

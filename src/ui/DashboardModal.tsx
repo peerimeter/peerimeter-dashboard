@@ -4,6 +4,8 @@ import { joinCommands } from '../api'
 import type { Network, Peer, PeerConfig } from '../api'
 import { shortKey, slug } from './format'
 
+const dialogFocusableSelector = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 type DashboardModalProps = {
   modal: 'network' | 'peer' | 'join'
   active: Peer | null
@@ -39,9 +41,7 @@ export function DashboardModal(props: DashboardModalProps) {
     }
     if (event.key !== 'Tab') return
 
-    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ) ?? [])
+    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(dialogFocusableSelector) ?? [])
     if (focusable.length === 0) {
       event.preventDefault()
       return
@@ -61,9 +61,7 @@ export function DashboardModal(props: DashboardModalProps) {
 
   useEffect(() => {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    )
+    const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(dialogFocusableSelector)
     firstFocusable?.focus()
     return () => previouslyFocused?.focus()
   }, [])
@@ -285,5 +283,5 @@ function CopyButton({ copied, label, copiedLabel = 'Copied', onCopy }: {
 }
 
 function ModalError({ error }: { error: string }) {
-  return error ? <p className="error-text modal-error">{error}</p> : null
+  return error ? <p className="error-text modal-error" role="alert">{error}</p> : null
 }
