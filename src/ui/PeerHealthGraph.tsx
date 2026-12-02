@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, History } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PathHealth, Peer, PeerHealthSnapshot, ServiceAPI } from '../api'
 import { readBooleanPreference, writeBooleanPreference } from './preferences'
 import { EndpointAuditModal } from './EndpointAuditModal'
@@ -82,6 +82,11 @@ export function PeerHealthGraph({ api, networkID, peers, names }: {
   const [sourceID, setSourceID] = useState('')
   const [targetID, setTargetID] = useState('')
   const [auditOpen, setAuditOpen] = useState(false)
+  const auditButtonRef = useRef<HTMLButtonElement>(null)
+  const closeAudit = useCallback(() => {
+    setAuditOpen(false)
+    requestAnimationFrame(() => auditButtonRef.current?.focus())
+  }, [])
   const ids = peers.map(peer => peer.node_id)
   const source = ids.includes(sourceID) ? sourceID : ids[0]
   const target = targetID !== source && ids.includes(targetID) ? targetID : ids.find(id => id !== source)
@@ -106,7 +111,7 @@ export function PeerHealthGraph({ api, networkID, peers, names }: {
       <div className="health-legend" aria-label="Link states">
         <span className="healthy">Healthy</span><span className="degraded">Degraded</span><span className="unknown">Unknown</span>
       </div>
-      <button className="button secondary audit-open" type="button" onClick={() => setAuditOpen(true)}><History size={14} />Endpoint audit logs</button>
+      <button ref={auditButtonRef} className="button secondary audit-open" type="button" onClick={() => setAuditOpen(true)}><History size={14} />Endpoint audit logs</button>
     </div>
     {!collapsed && (nodes.length === 0 ? <div className="no-results">Register a node to view peer links.</div> :
       <div className="health-layout">
@@ -140,7 +145,7 @@ export function PeerHealthGraph({ api, networkID, peers, names }: {
           {visibleIDs.length < ids.length && <small>Use the node selectors to inspect any pair.</small>}
         </div>
       </div>)}
-    {auditOpen && <EndpointAuditModal api={api} networkID={networkID} names={names} onClose={() => setAuditOpen(false)} />}
+    {auditOpen && <EndpointAuditModal api={api} networkID={networkID} names={names} onClose={closeAudit} />}
   </section>
 }
 

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { EndpointAuditEvent, ServiceAPI } from '../api'
 import './endpoint-audit-modal.css'
 
@@ -14,22 +14,27 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [page, setPage] = useState(0)
+  const dialogRef = useRef<HTMLElement>(null)
   useEffect(() => {
     let active = true
+    const controller = new AbortController()
     async function load() {
       setLoading(true)
       setError('')
       try {
-        const end = Date.now() - 60_000
+        const end = Date.now()
         const start = end - RETENTION_MS
         const rows: EndpointAuditEvent[] = []
         for (let from = start; from < end;) {
+          if (controller.signal.aborted) return
           const to = Math.min(from + MAX_RANGE_MS, end)
           let after = 0
           let until = 0
           let more = true
           while (more) {
-            const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(to).toISOString(), after, until)
+            if (controller.signal.aborted) return
+            const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(to).toISOString(), after, until, controller.signal)
+            if (controller.signal.aborted) return
             rows.push(...result.events)
             after = result.next_after
             until = result.until
@@ -40,24 +45,41 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
         rows.sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at) || b.id - a.id)
         if (active) setEvents(rows)
       } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : 'Could not load endpoint audit.')
+        if (active && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load endpoint audit.')
       } finally {
         if (active) setLoading(false)
       }
     }
     void load()
-    return () => { active = false }
+    return () => { active = false; controller.abort() }
   }, [api, networkID])
   useEffect(() => {
-    function closeOnEscape(event: KeyboardEvent) { if (event.key === 'Escape') onClose() }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    const dialog = dialogRef.current
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ) ?? [])
+    focusable()[0]?.focus()
+    function keepFocusInDialog(event: KeyboardEvent) {
+      if (event.key === 'Escape') { onClose(); return }
+      if (event.key !== 'Tab') return
+      const items = focusable()
+      const first = items[0]
+      const last = items.at(-1)
+      if (!first || !last) { event.preventDefault(); dialog?.focus(); return }
+      if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) {
+        event.preventDefault(); last.focus()
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog?.contains(document.activeElement))) {
+        event.preventDefault(); first.focus()
+      }
+    }
+    dialog?.addEventListener('keydown', keepFocusInDialog)
+    return () => dialog?.removeEventListener('keydown', keepFocusInDialog)
   }, [onClose])
 
   const pageCount = Math.max(1, Math.ceil(events.length / PAGE_SIZE))
   const visible = events.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
   return <div className="modal-backdrop audit-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="modal audit-modal" role="dialog" aria-modal="true" aria-labelledby="audit-title">
+    <section ref={dialogRef} className="modal audit-modal" role="dialog" aria-modal="true" aria-labelledby="audit-title" tabIndex={-1}>
       <header className="modal-heading">
         <div><span className="eyebrow">NETWORK HISTORY · 30 DAYS</span><h2 id="audit-title">Endpoint audit</h2></div>
         <button className="row-action" type="button" aria-label="Close endpoint audit" onClick={onClose}><X size={16} /></button>

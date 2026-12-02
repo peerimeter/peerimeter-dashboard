@@ -177,11 +177,11 @@ export class ServiceAPI {
     }
     return { version: 1, server_time: value.server_time, reports: value.reports }
   }
-  async endpointAudit(networkID: string, from: string, to: string, after = 0, until = 0): Promise<EndpointAuditPage> {
+  async endpointAudit(networkID: string, from: string, to: string, after = 0, until = 0, signal?: AbortSignal): Promise<EndpointAuditPage> {
     const query = new URLSearchParams({ from, to })
     if (after) query.set('after', String(after))
     if (until) query.set('until', String(until))
-    return this.requestJSON<EndpointAuditPage>(`/api/v1/networks/${encodeURIComponent(networkID)}/audit-events?${query}`)
+    return this.requestJSON<EndpointAuditPage>(`/api/v1/networks/${encodeURIComponent(networkID)}/audit-events?${query}`, { signal })
   }
   async peerConfig(networkID: string, peerID: string): Promise<PeerConfig | null> {
     try {
