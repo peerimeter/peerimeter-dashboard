@@ -81,11 +81,11 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
   return <div className="modal-backdrop audit-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <section ref={dialogRef} className="modal audit-modal" role="dialog" aria-modal="true" aria-labelledby="audit-title" tabIndex={-1}>
       <header className="modal-heading">
-        <div><span className="eyebrow">NETWORK HISTORY · 30 DAYS</span><h2 id="audit-title">Endpoint audit</h2></div>
+        <div><span className="eyebrow">NETWORK HISTORY · 30 DAYS</span><h2 id="audit-title">Endpoint audit logs</h2></div>
         <button className="row-action" type="button" aria-label="Close endpoint audit" onClick={onClose}><X size={16} /></button>
       </header>
       <div className="modal-body audit-body">
-        {loading ? <p role="status">Loading endpoint audit…</p> : error ? <p className="error-text" role="alert">{error}</p> : events.length === 0 ? <p className="no-results">No endpoint audit events were recorded for this network.</p> : <>
+        {loading ? <p role="status">Loading endpoint audit logs…</p> : error ? <p className="error-text" role="alert">{error}</p> : events.length === 0 ? <p className="no-results">No endpoint audit events were recorded for this network.</p> : <>
           <div className="audit-list">{visible.map(event => <article className="audit-event" key={event.id}>
             <div className="audit-event-heading"><strong>{event.kind.replaceAll('_', ' ')}</strong><time dateTime={event.received_at}>{new Date(event.received_at).toLocaleString()} · received</time></div>
             <div className="audit-facts">
