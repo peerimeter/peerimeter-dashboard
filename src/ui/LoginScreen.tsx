@@ -21,11 +21,12 @@ export function SessionRestoreScreen() {
   return <main className="login-page"><div className="loading-line"><span className="live-dot" />Loading…</div></main>
 }
 
-export function LoginScreen({ credentials, serviceURLs, error, busy, onCredentialsChange, onSubmit, onGitHubSignIn }: {
+export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStorageWarning, onCredentialsChange, onSubmit, onGitHubSignIn }: {
   credentials: Credentials
   serviceURLs: string[]
   error: string
   busy: boolean
+  sessionStorageWarning: string
   onCredentialsChange: React.Dispatch<React.SetStateAction<Credentials>>
   onSubmit: React.FormEventHandler<HTMLFormElement>
   onGitHubSignIn: () => void
@@ -70,6 +71,7 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, onCredentia
         <h1>Your networks,<br /><em>in one place.</em></h1>
         <p>Connect to your Peerimeter Service and manage your mesh.</p>
       </div>
+      {sessionStorageWarning && <p className="error-text" role="status">{sessionStorageWarning}</p>}
       <form onSubmit={onSubmit} className="form-stack">
         {serviceURLs.length > 0 && <label>Previously used URL
           <select aria-label="Previous endpoint list" value={selectedURL} onChange={(event) => {

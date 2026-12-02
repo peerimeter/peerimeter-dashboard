@@ -10,7 +10,7 @@ import './delete-peer.css'
 
 export function App() {
   const {
-    credentials, setCredentials, serviceURLs, checkingSession, api, networks,
+    credentials, setCredentials, serviceURLs, checkingSession, sessionStorageUnavailable, sessionStorageWarning, api, networks,
     serviceVersion, serviceVersionLoading, selectedID, peers, peersLoading,
     peersLoadFailed, networksLoading, networksLoadFailed, peerNames, active,
     modal, peerConfig, peerConfigLoaded, peerConfigLoadFailed, joinToken,
@@ -22,7 +22,7 @@ export function App() {
   } = useDashboardController()
   if (checkingSession) return <SessionRestoreScreen />
 
-  if (!api) return <LoginScreen credentials={credentials} serviceURLs={serviceURLs} error={error} busy={busy} onCredentialsChange={setCredentials} onSubmit={signIn} onGitHubSignIn={signInWithGitHub} />
+  if (!api) return <LoginScreen credentials={credentials} serviceURLs={serviceURLs} error={error} busy={busy} sessionStorageWarning={sessionStorageUnavailable ? sessionStorageWarning : ''} onCredentialsChange={setCredentials} onSubmit={signIn} onGitHubSignIn={signInWithGitHub} />
 
   return <div className="app-shell">
     <Sidebar api={api} username={username} authMethod={authMethod} serviceVersion={serviceVersion} serviceVersionLoading={serviceVersionLoading} networks={networks} selectedID={selectedID} loading={networksLoading} failed={networksLoadFailed} onCreateNetwork={openNetworkModal} onSelectNetwork={(id) => void selectNetwork(id)} onSignOut={signOut} />
@@ -40,6 +40,7 @@ export function App() {
           <div className="avatar">P</div>
         </div>
       </header>
+      {sessionStorageUnavailable && <div className="alert" role="status">{sessionStorageWarning}</div>}
       {error && <div className="alert error-alert"><span>{error}</span><button onClick={() => setError('')}><X size={15} /></button></div>}
       {notice && <div className="alert success-alert"><Check size={15} /><span>{notice}</span><button onClick={() => setNotice('')}><X size={15} /></button></div>}
       {!selected ? <WelcomeSection loading={networksLoading} failed={networksLoadFailed} onRefresh={() => void refresh()} onCreateNetwork={openNetworkModal} /> : <>
