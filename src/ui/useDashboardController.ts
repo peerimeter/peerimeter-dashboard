@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultServiceURL, joinCommands, rememberServiceURL, savedServiceURLs, ServiceAPI } from '../api'
 import type { AuthSession, Network, Peer, PeerConfig } from '../api'
 import { slug } from './format'
-import { clearSavedSession, saveSession } from './sessionStorage'
+import { clearSavedSession, saveSession, startGitHubSignIn } from './sessionStorage'
 
 type Credentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
 const SESSION_STORAGE_KEY = 'peerimeter.session'
 const COPY_RESET_MS = 1_800
 const SESSION_RESTORE_TIMEOUT_MS = 8_000
 const configuredServiceURL = import.meta.env.VITE_SERVICE_URL
-const SESSION_STORAGE_WARNING = 'This tab cannot save session recovery data. Your current session still works, but refreshing may require signing in again.'
+const SESSION_STORAGE_WARNING = 'This tab cannot use session storage. Password sign-in and an active cookie session still work; GitHub sign-in and session recovery after refresh are unavailable.'
 type RequestCounter = React.MutableRefObject<number>
 
 function beginRequest(counter: RequestCounter, sessionCounter?: RequestCounter) {
@@ -307,8 +307,11 @@ export function useDashboardController() {
     const targetURL = credentials.url.trim()
     if (!targetURL) return
     const githubCredentials = { url: targetURL, key: '', authMode: 'session' as const }
-    if (!saveSession(SESSION_STORAGE_KEY, githubCredentials)) setSessionStorageUnavailable(true)
-    location.assign(`${targetURL.replace(/\/+$/, '')}/auth/github/login`)
+    const redirectURL = `${targetURL.replace(/\/+$/, '')}/auth/github/login`
+    if (!startGitHubSignIn(SESSION_STORAGE_KEY, githubCredentials, () => location.assign(redirectURL))) {
+      setSessionStorageUnavailable(true)
+      setError('GitHub sign-in needs session storage. Enable it or use password sign-in.')
+    }
   }
 
   async function selectNetwork(id: string) {
