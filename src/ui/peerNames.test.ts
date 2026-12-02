@@ -15,6 +15,20 @@ describe('loadMissingPeerNames', () => {
     expect(result).toEqual({ names: { new: 'Name new' }, failures: [] })
   })
 
+  it('uses server-provided names and skips their config lookup', async () => {
+    const lookup = vi.fn(async (_networkID: string, peerID: string) => ({ version: 1, name: `Name ${peerID}` }))
+
+    const result = await loadMissingPeerNames('mesh', [
+      { ...peer('server'), name: ' Server name ' },
+      peer('saved'),
+      peer('new'),
+    ], { saved: 'Saved name' }, lookup)
+
+    expect(lookup).toHaveBeenCalledTimes(1)
+    expect(lookup).toHaveBeenCalledWith('mesh', 'new')
+    expect(result).toEqual({ names: { server: 'Server name', new: 'Name new' }, failures: [] })
+  })
+
   it('returns failed name lookups so callers can show an error', async () => {
     const lookup = vi.fn(async () => { throw new Error('unavailable') })
 
