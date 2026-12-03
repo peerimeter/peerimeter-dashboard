@@ -13,6 +13,7 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
   const [events, setEvents] = useState<EndpointAuditEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [moreError, setMoreError] = useState('')
   const [page, setPage] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -32,7 +33,7 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
         const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(to).toISOString(), 0, 0, controller.signal)
         if (controller.signal.aborted) return
         cursorRef.current = { from: result.more ? from : to, rangeEnd: to, end, after: result.next_after, until: result.until, moreInRange: result.more }
-        const rows = [...result.events].sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at) || b.id - a.id)
+        const rows = [...result.events].sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at) || a.id - b.id)
         if (active) {
           setEvents(rows)
           setHasMore(result.more || to < end)
@@ -48,10 +49,11 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
   }, [api, networkID])
 
   async function loadNextPage() {
-    if (loadingMore || !hasMore) return
+    if (loadingMore || !hasMore) return events.length
     const cursor = cursorRef.current
     const controller = new AbortController()
     setLoadingMore(true)
+    setMoreError('')
     try {
       let { from, rangeEnd, end, after, until, moreInRange } = cursor
       let rows: EndpointAuditEvent[] = []
@@ -74,10 +76,12 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
         } else break
       }
       cursorRef.current = { from, rangeEnd, end, after, until, moreInRange }
-      setEvents(current => [...current, ...rows].sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at) || b.id - a.id))
+      setEvents(current => [...current, ...rows])
       setHasMore(moreInRange || from < end)
+      return events.length + rows.length
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not load endpoint audit.')
+      setMoreError(reason instanceof Error ? reason.message : 'Could not load more endpoint audit events.')
+      return events.length
     } finally {
       setLoadingMore(false)
     }
@@ -114,7 +118,9 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
         <button className="row-action" type="button" aria-label="Close endpoint audit" onClick={onClose}><X size={16} /></button>
       </header>
       <div className="modal-body audit-body">
-        {loading ? <p role="status">Loading endpoint audit logs…</p> : error ? <p className="error-text" role="alert">{error}</p> : events.length === 0 ? <p className="no-results">No endpoint audit events were recorded for this network.</p> : <>
+        {loading ? <p role="status">Loading endpoint audit logs…</p> : error ? <p className="error-text" role="alert">{error}</p> : <>
+          {events.length === 0 && !hasMore && <p className="no-results">No endpoint audit events were recorded for this network.</p>}
+          {events.length > 0 && <>
           <div className="audit-list">{visible.map(event => <article className="audit-event" key={event.id}>
             <div className="audit-event-heading"><strong>{event.kind.replaceAll('_', ' ')}</strong><time dateTime={event.received_at}>{new Date(event.received_at).toLocaleString()} · received</time></div>
             <div className="audit-facts">
@@ -134,10 +140,15 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
             <span>{events.length} loaded · Page {page + 1}{hasMore ? '+' : ` of ${pageCount}`}</span>
             <div><button className="button secondary" type="button" disabled={page === 0} onClick={() => setPage(current => current - 1)}><ChevronLeft size={14} />Previous</button>
               <button className="button secondary" type="button" disabled={loadingMore || (!hasMore && page + 1 >= pageCount)} onClick={() => {
-                if ((page + 1) * PAGE_SIZE >= events.length && hasMore) void loadNextPage()
-                setPage(current => current + 1)
+                const advance = () => setPage(current => current + 1)
+                if ((page + 1) * PAGE_SIZE >= events.length && hasMore) {
+                  void loadNextPage().then(loadedCount => { if (loadedCount > (page + 1) * PAGE_SIZE) advance() })
+                } else advance()
               }}>{loadingMore ? 'Loading…' : 'Next'}<ChevronRight size={14} /></button></div>
           </nav>
+          </>}
+          {moreError && <div className="error-text" role="alert">{moreError}{events.length > 0 && <> <button className="button secondary" type="button" disabled={loadingMore} onClick={() => { void loadNextPage() }}>Retry</button></>}</div>}
+          {events.length === 0 && hasMore && <button className="button secondary" type="button" disabled={loadingMore} onClick={() => { void loadNextPage() }}>{loadingMore ? 'Loading…' : 'Load older events'}</button>}
         </>}
       </div>
     </section>
