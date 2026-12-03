@@ -32,7 +32,8 @@ export type EndpointAuditEvent = {
   previous_state?: string; evidence?: string; endpoint?: string; old_endpoint?: string
   source?: string; handshake_at?: string
 }
-export type EndpointAuditPage = { version: number; events: EndpointAuditEvent[]; next_after: number; until: number; more: boolean }
+export type EndpointAuditPage = { version: number; events: EndpointAuditEvent[]; next_after: number; next_before?: number; until: number; more: boolean }
+export type EndpointAuditOptions = { after?: number; before?: number; until?: number; order?: 'asc' | 'desc'; signal?: AbortSignal }
 export type AuthSession = { username: string; auth_method: 'api_key' | 'github'; expires_at?: number }
 export type PeerConfig = { version: number; name?: string; notes?: string; [key: string]: unknown }
 
@@ -178,10 +179,13 @@ export class ServiceAPI {
     }
     return { version: 1, server_time: value.server_time, reports: value.reports }
   }
-  async endpointAudit(networkID: string, from: string, to: string, after = 0, until = 0, signal?: AbortSignal): Promise<EndpointAuditPage> {
-    const query = new URLSearchParams({ from, to, after: String(after) })
-    if (until) query.set('until', String(until))
-    return this.requestJSON<EndpointAuditPage>(`/api/v1/networks/${encodeURIComponent(networkID)}/audit-events?${query}`, { signal })
+  async endpointAudit(networkID: string, from: string, to: string, options: EndpointAuditOptions = {}): Promise<EndpointAuditPage> {
+    const query = new URLSearchParams({ from, to })
+    if (options.after) query.set('after', String(options.after))
+    if (options.before) query.set('before', String(options.before))
+    if (options.until) query.set('until', String(options.until))
+    if (options.order) query.set('order', options.order)
+    return this.requestJSON<EndpointAuditPage>(`/api/v1/networks/${encodeURIComponent(networkID)}/audit-events?${query}`, { signal: options.signal })
   }
   async peerConfig(networkID: string, peerID: string): Promise<PeerConfig | null> {
     try {

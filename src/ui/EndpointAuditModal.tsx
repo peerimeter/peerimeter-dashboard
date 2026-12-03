@@ -7,6 +7,49 @@ const PAGE_SIZE = 20
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_RANGE_MS = 7 * 24 * 60 * 60 * 1000
 
+type AuditCursor = {
+  oldest: number
+  rangeStart: number
+  rangeEnd: number
+  before: number
+  until: number
+}
+
+type AuditBatch = { events: EndpointAuditEvent[]; cursor: AuditCursor; hasMore: boolean }
+
+function olderAuditRange(cursor: AuditCursor): AuditCursor {
+  const rangeEnd = cursor.rangeStart
+  return {
+    ...cursor,
+    rangeStart: Math.max(cursor.oldest, rangeEnd - MAX_RANGE_MS),
+    rangeEnd,
+    before: 0,
+  }
+}
+
+async function loadAuditBatch(api: ServiceAPI, networkID: string, initialCursor: AuditCursor, signal: AbortSignal): Promise<AuditBatch> {
+  let cursor = initialCursor
+  while (cursor.rangeEnd > cursor.oldest) {
+    const result = await api.endpointAudit(
+      networkID,
+      new Date(cursor.rangeStart).toISOString(),
+      new Date(cursor.rangeEnd).toISOString(),
+      { before: cursor.before || undefined, until: cursor.until || undefined, order: 'desc', signal },
+    )
+    const responseCursor = {
+      ...cursor,
+      before: result.next_before ?? 0,
+      until: result.until,
+    }
+    if (result.events.length > 0) {
+      const nextCursor = result.more ? responseCursor : olderAuditRange(responseCursor)
+      return { events: result.events, cursor: nextCursor, hasMore: nextCursor.rangeEnd > nextCursor.oldest }
+    }
+    cursor = result.more ? responseCursor : olderAuditRange(responseCursor)
+  }
+  return { events: [], cursor, hasMore: false }
+}
+
 export function EndpointAuditModal({ api, networkID, names, onClose }: {
   api: ServiceAPI; networkID: string; names: Record<string, string>; onClose: () => void
 }) {
@@ -17,7 +60,7 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
   const [page, setPage] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const cursorRef = useRef({ from: 0, rangeEnd: 0, end: 0, after: 0, until: 0, moreInRange: true })
+  const cursorRef = useRef<AuditCursor>({ oldest: 0, rangeStart: 0, rangeEnd: 0, before: 0, until: 0 })
   const dialogRef = useRef<HTMLElement>(null)
   useEffect(() => {
     let active = true
@@ -25,18 +68,22 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
     async function load() {
       setLoading(true)
       setError('')
+      setEvents([])
+      setMoreError('')
+      setPage(0)
       try {
         const end = Date.now()
-        const start = end - RETENTION_MS
-        const from = start
-        const to = Math.min(from + MAX_RANGE_MS, end)
-        const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(to).toISOString(), 0, 0, controller.signal)
+        const oldest = end - RETENTION_MS
+        const rangeEnd = end
+        const rangeStart = Math.max(oldest, rangeEnd - MAX_RANGE_MS)
+        const batch = await loadAuditBatch(api, networkID, {
+          oldest, rangeStart, rangeEnd, before: 0, until: 0,
+        }, controller.signal)
         if (controller.signal.aborted) return
-        cursorRef.current = { from: result.more ? from : to, rangeEnd: to, end, after: result.next_after, until: result.until, moreInRange: result.more }
-        const rows = [...result.events].sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at) || a.id - b.id)
+        cursorRef.current = batch.cursor
         if (active) {
-          setEvents(rows)
-          setHasMore(result.more || to < end)
+          setEvents(batch.events)
+          setHasMore(batch.hasMore)
         }
       } catch (reason) {
         if (active && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load endpoint audit.')
@@ -48,37 +95,17 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
     return () => { active = false; controller.abort() }
   }, [api, networkID])
 
-  async function loadNextPage() {
+  async function loadNextPage(): Promise<number> {
     if (loadingMore || !hasMore) return events.length
-    const cursor = cursorRef.current
     const controller = new AbortController()
     setLoadingMore(true)
     setMoreError('')
     try {
-      let { from, rangeEnd, end, after, until, moreInRange } = cursor
-      let rows: EndpointAuditEvent[] = []
-      while (rows.length === 0) {
-        if (moreInRange) {
-          const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(rangeEnd).toISOString(), after, until, controller.signal)
-          rows = result.events
-          after = result.next_after
-          until = result.until
-          moreInRange = result.more
-          if (!moreInRange) from = rangeEnd
-        } else if (from < end) {
-          rangeEnd = Math.min(from + MAX_RANGE_MS, end)
-          const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(rangeEnd).toISOString(), 0, 0, controller.signal)
-          rows = result.events
-          after = result.next_after
-          until = result.until
-          moreInRange = result.more
-          if (!moreInRange) from = rangeEnd
-        } else break
-      }
-      cursorRef.current = { from, rangeEnd, end, after, until, moreInRange }
-      setEvents(current => [...current, ...rows])
-      setHasMore(moreInRange || from < end)
-      return events.length + rows.length
+      const batch = await loadAuditBatch(api, networkID, cursorRef.current, controller.signal)
+      cursorRef.current = batch.cursor
+      setEvents(current => [...current, ...batch.events])
+      setHasMore(batch.hasMore)
+      return events.length + batch.events.length
     } catch (reason) {
       setMoreError(reason instanceof Error ? reason.message : 'Could not load more endpoint audit events.')
       return events.length
