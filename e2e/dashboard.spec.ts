@@ -22,6 +22,7 @@ test('API-key login, network creation, peer editing, and platform join commands'
   let savedPeer: Record<string, unknown> | null = null
   let sessionAuthenticated = false
   let peerConfigRequests = 0
+  let auditRequests = 0
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -60,6 +61,23 @@ test('API-key login, network creation, peer editing, and platform join commands'
       await route.fulfill({ json: { version: 1, peers: { [registeredPeer.node_id]: registeredPeer } } })
       return
     }
+    if (url.pathname === '/api/v1/networks/office/peer-health') {
+      await route.fulfill({ json: { version: 1, server_time: new Date().toISOString(), reports: [] } })
+      return
+    }
+    if (url.pathname === '/api/v1/networks/office/audit-events') {
+      expect(url.searchParams.get('order')).toBe('desc')
+      auditRequests++
+      if (auditRequests === 1) {
+        await route.fulfill({ json: { version: 1, events: [], next_before: 0, until: 200, more: false } })
+      } else {
+        await route.fulfill({ json: { version: 1, next_before: 1, until: 200, more: false, events: [
+          { id: 2, kind: 'newest_event', origin: 'service', node_id: 'workstation-1', occurred_at: '2026-12-03T00:00:00Z', received_at: '2026-12-03T00:00:00Z' },
+          { id: 1, kind: 'older_event', origin: 'service', node_id: 'workstation-1', occurred_at: '2026-12-02T00:00:00Z', received_at: '2026-12-02T00:00:00Z' },
+        ] } })
+      }
+      return
+    }
     if (url.pathname.endsWith('/peers')) {
       await route.fulfill({ json: { version: 1, peers: {} } })
       return
@@ -95,6 +113,13 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await expect.poll(() => peerConfigRequests).toBe(0)
   await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()
   await expect(page.getByText('Registered peers')).toBeVisible()
+  await page.getByRole('button', { name: 'Endpoint audit logs' }).click()
+  await expect(page.getByRole('heading', { name: 'Endpoint audit logs' })).toBeVisible()
+  await expect.poll(() => auditRequests).toBe(2)
+  await expect(page.locator('.audit-event').nth(0)).toContainText('newest event')
+  await expect(page.locator('.audit-event').nth(1)).toContainText('older event')
+  await expect(page.getByRole('button', { name: 'Load older events' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Close endpoint audit' }).click()
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()

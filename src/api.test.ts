@@ -92,6 +92,21 @@ describe('ServiceAPI', () => {
     expect(fetcher.mock.calls[0][0]).toBe('https://service.example.com/api/v1/networks/mesh%20one/peers')
   })
 
+  it('requests endpoint audit events newest first with a before cursor', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, events: [], next_before: 40, until: 100, more: true }), { status: 200 }))
+    vi.stubGlobal('fetch', fetcher)
+    const api = new ServiceAPI('https://service.example.com', 'key')
+    await api.endpointAudit('mesh one', '2026-01-01T00:00:00.000Z', '2026-01-08T00:00:00.000Z', {
+      before: 40, until: 100, order: 'desc',
+    })
+    const [requestURL] = fetcher.mock.calls[0]
+    const url = new URL(String(requestURL))
+    expect(url.pathname).toBe('/api/v1/networks/mesh%20one/audit-events')
+    expect(url.searchParams.get('order')).toBe('desc')
+    expect(url.searchParams.get('before')).toBe('40')
+    expect(url.searchParams.get('until')).toBe('100')
+  })
+
   it('rejects remote HTTP service URLs before sending credentials', async () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
