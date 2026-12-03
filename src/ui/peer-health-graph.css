@@ -1,8 +1,8 @@
 .health-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); }
 .health-graph { position: relative; min-height: 21rem; overflow: hidden; background: radial-gradient(ellipse, #22182d 0%, transparent 70%); }
 .health-graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.health-node { position: absolute; display: grid; place-items: center; max-width: 6.5rem; padding: .45rem .6rem; transform: translate(-50%, -50%); border: 1px solid #4d435c; border-radius: .55rem; background: #181320; font-size: .77rem; }
-.health-node span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.health-node { position: absolute; display: grid; place-items: center; width: min(10rem, 34vw); padding: .45rem .6rem; transform: translate(-50%, -50%); border: 1px solid #4d435c; border-radius: .55rem; background: #181320; font-size: .77rem; }
+.health-node span { width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .health-node[aria-pressed="true"] { border-color: #d77bbf; background: #332039; }
 .health-node:focus-visible, .health-inspector select:focus-visible { outline: 2px solid #efa2d8; outline-offset: 3px; }
 .health-legend { display: flex; flex-wrap: wrap; gap: .65rem; font-size: .73rem; }
@@ -21,5 +21,5 @@
 @media (max-width: 800px) {
   .health-layout { grid-template-columns: 1fr; }
   .health-inspector { border-top: 1px solid var(--line); border-left: 0; }
-  .health-node { max-width: 5rem; }
+  .health-node { width: min(8rem, 42vw); }
 }

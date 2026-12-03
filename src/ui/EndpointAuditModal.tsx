@@ -14,6 +14,9 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [page, setPage] = useState(0)
+  const [hasMore, setHasMore] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const cursorRef = useRef({ from: 0, rangeEnd: 0, end: 0, after: 0, until: 0, moreInRange: true })
   const dialogRef = useRef<HTMLElement>(null)
   useEffect(() => {
     let active = true
@@ -24,26 +27,16 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
       try {
         const end = Date.now()
         const start = end - RETENTION_MS
-        const rows: EndpointAuditEvent[] = []
-        for (let from = start; from < end;) {
-          if (controller.signal.aborted) return
-          const to = Math.min(from + MAX_RANGE_MS, end)
-          let after = 0
-          let until = 0
-          let more = true
-          while (more) {
-            if (controller.signal.aborted) return
-            const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(to).toISOString(), after, until, controller.signal)
-            if (controller.signal.aborted) return
-            rows.push(...result.events)
-            after = result.next_after
-            until = result.until
-            more = result.more
-          }
-          from = to
+        const from = start
+        const to = Math.min(from + MAX_RANGE_MS, end)
+        const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(to).toISOString(), 0, 0, controller.signal)
+        if (controller.signal.aborted) return
+        cursorRef.current = { from: result.more ? from : to, rangeEnd: to, end, after: result.next_after, until: result.until, moreInRange: result.more }
+        const rows = [...result.events].sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at) || b.id - a.id)
+        if (active) {
+          setEvents(rows)
+          setHasMore(result.more || to < end)
         }
-        rows.sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at) || b.id - a.id)
-        if (active) setEvents(rows)
       } catch (reason) {
         if (active && !controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not load endpoint audit.')
       } finally {
@@ -53,6 +46,42 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
     void load()
     return () => { active = false; controller.abort() }
   }, [api, networkID])
+
+  async function loadNextPage() {
+    if (loadingMore || !hasMore) return
+    const cursor = cursorRef.current
+    const controller = new AbortController()
+    setLoadingMore(true)
+    try {
+      let { from, rangeEnd, end, after, until, moreInRange } = cursor
+      let rows: EndpointAuditEvent[] = []
+      while (rows.length === 0) {
+        if (moreInRange) {
+          const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(rangeEnd).toISOString(), after, until, controller.signal)
+          rows = result.events
+          after = result.next_after
+          until = result.until
+          moreInRange = result.more
+          if (!moreInRange) from = rangeEnd
+        } else if (from < end) {
+          rangeEnd = Math.min(from + MAX_RANGE_MS, end)
+          const result = await api.endpointAudit(networkID, new Date(from).toISOString(), new Date(rangeEnd).toISOString(), 0, 0, controller.signal)
+          rows = result.events
+          after = result.next_after
+          until = result.until
+          moreInRange = result.more
+          if (!moreInRange) from = rangeEnd
+        } else break
+      }
+      cursorRef.current = { from, rangeEnd, end, after, until, moreInRange }
+      setEvents(current => [...current, ...rows].sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at) || b.id - a.id))
+      setHasMore(moreInRange || from < end)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not load endpoint audit.')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
   useEffect(() => {
     const dialog = dialogRef.current
     const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>(
@@ -102,9 +131,12 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
             </div>
           </article>)}</div>
           <nav className="audit-pagination" aria-label="Endpoint audit pages">
-            <span>{events.length} events · Page {page + 1} of {pageCount}</span>
+            <span>{events.length} loaded · Page {page + 1}{hasMore ? '+' : ` of ${pageCount}`}</span>
             <div><button className="button secondary" type="button" disabled={page === 0} onClick={() => setPage(current => current - 1)}><ChevronLeft size={14} />Previous</button>
-              <button className="button secondary" type="button" disabled={page + 1 >= pageCount} onClick={() => setPage(current => current + 1)}>Next<ChevronRight size={14} /></button></div>
+              <button className="button secondary" type="button" disabled={loadingMore || (!hasMore && page + 1 >= pageCount)} onClick={() => {
+                if ((page + 1) * PAGE_SIZE >= events.length && hasMore) void loadNextPage()
+                setPage(current => current + 1)
+              }}>{loadingMore ? 'Loading…' : 'Next'}<ChevronRight size={14} /></button></div>
           </nav>
         </>}
       </div>

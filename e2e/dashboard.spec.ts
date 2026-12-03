@@ -91,7 +91,6 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await page.getByRole('button', { name: 'Connect to service' }).click()
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   await demoPause(page)
-  await expect(page.getByRole('row').filter({ hasText: 'workstation-1' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'Workstation' })).toBeVisible()
   await expect.poll(() => peerConfigRequests).toBe(0)
   await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()
@@ -124,22 +123,22 @@ test('API-key login, network creation, peer editing, and platform join commands'
 
   await page.getByRole('button', { name: 'Office mesh' }).click()
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
-  const peerRow = page.getByRole('row', { name: /workstation-1/ })
+  const peerRow = page.getByRole('row', { name: /Workstation/ })
   const requestsBeforeRowOpen = peerConfigRequests
   await peerRow.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'workstation-1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Workstation' })).toBeVisible()
   expect(peerConfigRequests).toBe(requestsBeforeRowOpen + 1)
   await expect(page.getByText(/does not revoke the network join token/i)).toBeVisible()
   await demoPause(page)
   await expect(page.getByText('Primary interface')).toBeVisible()
   await expect(page.getByText(/en0.*192.168.1.10\/24/)).toBeVisible()
   await page.getByRole('button', { name: 'Close', exact: true }).first().click()
-  const editPeerButton = page.getByRole('button', { name: 'Edit workstation-1' })
+  const editPeerButton = page.getByRole('button', { name: 'Edit Workstation' })
   const requestsBeforeEdit = peerConfigRequests
   await editPeerButton.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'workstation-1' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Workstation' })).toBeVisible()
   expect(peerConfigRequests).toBe(requestsBeforeEdit + 1)
   await page.getByLabel('Display name').fill('Design Mac')
   await page.getByLabel('Notes').fill('Studio workstation')
@@ -196,15 +195,14 @@ test('invalid API key stays on the login screen and shows the service error', as
 })
 
 test('auth discovery errors are shown and can be retried', async ({ page }) => {
-  let requests = 0
+  let allowRetry = false
   await page.route('**/api/v1/auth/config', async (route) => {
     const requestURL = new URL(route.request().url())
     if (requestURL.origin === 'http://127.0.0.1:5173') {
       await route.fulfill({ json: { password_login_enabled: true, github_sso_enabled: false } })
       return
     }
-    requests += 1
-    if (requests === 1) {
+    if (!allowRetry) {
       await route.fulfill({ status: 503 })
       return
     }
@@ -215,6 +213,7 @@ test('auth discovery errors are shown and can be retried', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Service URL' }).fill('https://service.example.test')
   await expect(page.getByRole('alert')).toContainText('Could not load sign-in options')
   await expect(page.getByLabel('API key')).toHaveCount(0)
+  allowRetry = true
   await page.getByRole('button', { name: 'Retry sign-in options' }).click()
   await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Service URL' })).toBeEnabled()
@@ -255,7 +254,7 @@ test('wireguard graph lets an operator inspect both directions of a selected pai
     } else if (path === '/api/v1/networks') {
       await route.fulfill({ json: { version: 1, networks: { office: initialNetwork } } })
     } else if (path === '/api/v1/networks/office/peers') {
-      const peers = ['a', 'b', 'c'].map(node_id => [node_id, { ...registeredPeer, node_id }])
+      const peers = ['a', 'b', 'c'].map(node_id => [node_id, { ...registeredPeer, node_id, name: node_id.toUpperCase() }])
       await route.fulfill({ json: { version: 1, peers: Object.fromEntries(peers) } })
     } else if (path === '/api/v1/networks/office/peer-health') {
       const reports = [
@@ -269,12 +268,12 @@ test('wireguard graph lets an operator inspect both directions of a selected pai
   })
   await page.goto('/')
   const graph = page.getByRole('region', { name: 'WireGuard peer links' })
-  await graph.getByRole('button', { name: 'c', exact: true }).click()
+  await graph.getByRole('button', { name: 'C', exact: true }).click()
   await expect(graph.getByLabel('Peer node')).toHaveValue('c')
   const directions = graph.locator('.health-directions')
-  await expect(directions.getByText('a → c', { exact: true })).toBeVisible()
+  await expect(directions.getByText('A → C', { exact: true })).toBeVisible()
   await expect(directions.getByText('healthy', { exact: true })).toBeVisible()
-  await expect(directions.getByText('c → a', { exact: true })).toBeVisible()
+  await expect(directions.getByText('C → A', { exact: true })).toBeVisible()
   await expect(directions.getByText('degraded', { exact: true })).toBeVisible()
   await graph.getByLabel('Reporting node').selectOption('b')
   await expect(directions.getByText('unknown', { exact: true })).toHaveCount(2)
