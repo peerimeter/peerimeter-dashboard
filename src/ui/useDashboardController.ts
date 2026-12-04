@@ -396,15 +396,57 @@ export function useDashboardController() {
     event.preventDefault(); if (!api || !active) return
     const isSavePeerCurrent = captureSession()
     const form = new FormData(event.currentTarget)
-    const config = { ...peerConfig, version: 1, name: String(form.get('name') ?? '').trim(), notes: String(form.get('notes') ?? '').trim() }
+    const tunnelAddress = String(form.get('tunnel_address') ?? '').trim()
+    const mtuRaw = String(form.get('mtu') ?? '').trim()
+    const keepaliveRaw = String(form.get('keepalive') ?? '').trim()
+    const settingsPatch: { tunnel_address?: string; mtu?: number; keepalive?: number } = {}
+    if (tunnelAddress && tunnelAddress !== (active.tunnel_address ?? '')) {
+      settingsPatch.tunnel_address = tunnelAddress
+    }
+    if (mtuRaw !== '') {
+      const mtu = Number(mtuRaw)
+      if (!Number.isInteger(mtu) || mtu < 576 || mtu > 65535) {
+        setError('MTU must be an integer between 576 and 65535')
+        return
+      }
+      if (mtu !== (peerConfig.mtu ?? active.mtu)) {
+        settingsPatch.mtu = mtu
+      }
+    }
+    if (keepaliveRaw !== '') {
+      const keepalive = Number(keepaliveRaw)
+      if (!Number.isInteger(keepalive) || keepalive < 0 || keepalive > 65535) {
+        setError('Keepalive must be an integer between 0 and 65535')
+        return
+      }
+      if (keepalive !== (peerConfig.keepalive ?? active.keepalive)) {
+        settingsPatch.keepalive = keepalive
+      }
+    }
+    const config = {
+      ...peerConfig,
+      version: 1,
+      name: String(form.get('name') ?? '').trim(),
+      notes: String(form.get('notes') ?? '').trim(),
+      ...(settingsPatch.mtu !== undefined ? { mtu: settingsPatch.mtu } : {}),
+      ...(settingsPatch.keepalive !== undefined ? { keepalive: settingsPatch.keepalive } : {}),
+    }
     setBusy(true)
     setError('')
     try {
       await api.savePeerConfig(selectedID, active.node_id, config)
+      if (Object.keys(settingsPatch).length > 0) {
+        await api.updateNodeSettings(selectedID, active.node_id, settingsPatch)
+      }
       if (!isSavePeerCurrent()) return
       peerNameEditID.current = { ...peerNameEditID.current, [active.node_id]: (peerNameEditID.current[active.node_id] ?? 0) + 1 }
       setPeerConfig(config)
       setPeerNames((previous) => ({ ...previous, [active.node_id]: String(config.name) }))
+      if (settingsPatch.tunnel_address !== undefined) {
+        const updatedPeers = await api.peers(selectedID)
+        if (!isSavePeerCurrent()) return
+        setPeers(updatedPeers)
+      }
       closeModal()
       setNotice('Peer details saved')
     } catch (cause) { if (isSavePeerCurrent()) setError(cause instanceof Error ? cause.message : 'Could not save peer') }

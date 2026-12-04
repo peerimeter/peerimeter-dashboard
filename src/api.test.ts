@@ -227,3 +227,28 @@ describe('joinCommands', () => {
     expect(commands.powershell).not.toContain('--network-id')
   })
 })
+
+describe('ServiceAPI.updateNodeSettings', () => {
+  it('sends PATCH to the node settings endpoint', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://service.example/api/v1/networks/net-1/nodes/node-1')
+      expect(init?.method).toBe('PATCH')
+      expect(JSON.parse(String(init?.body))).toEqual({ tunnel_address: '10.90.0.5', mtu: 1380, keepalive: 30 })
+      return new Response(JSON.stringify({ tunnel_address: '10.90.0.5', mtu: 1380, keepalive: 30 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = fetchMock as typeof fetch
+    try {
+      const { ServiceAPI } = await import('./api')
+      const client = new ServiceAPI('https://service.example', 'secret')
+      const result = await client.updateNodeSettings('net-1', 'node-1', { tunnel_address: '10.90.0.5', mtu: 1380, keepalive: 30 })
+      expect(result).toEqual({ tunnel_address: '10.90.0.5', mtu: 1380, keepalive: 30 })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+})

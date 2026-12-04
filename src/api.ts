@@ -1,4 +1,5 @@
 export type Network = { version: number; id: string; name: string; cidr: string }
+export type PeerIPv6Status = { primary_interface: boolean; global: boolean }
 export type Peer = {
   version: number
   node_id: string
@@ -11,6 +12,11 @@ export type Peer = {
   primary_interface?: string
   public_endpoint?: string
   agent_cli_version?: string
+  os?: string
+  mtu?: number
+  keepalive?: number
+  ipv6?: PeerIPv6Status
+  hosts_file_managed?: boolean
 }
 export type ServiceVersion = { version: string }
 export type PathHealth = {
@@ -35,7 +41,8 @@ export type EndpointAuditEvent = {
 export type EndpointAuditPage = { version: number; events: EndpointAuditEvent[]; next_after: number; next_before?: number; until: number; more: boolean }
 export type EndpointAuditOptions = { after?: number; before?: number; until?: number; order?: 'asc' | 'desc'; signal?: AbortSignal }
 export type AuthSession = { username: string; auth_method: 'api_key' | 'github'; expires_at?: number }
-export type PeerConfig = { version: number; name?: string; notes?: string; [key: string]: unknown }
+export type PeerConfig = { version: number; name?: string; notes?: string; mtu?: number; keepalive?: number; [key: string]: unknown }
+export type NodeSettingsPatch = { tunnel_address?: string; mtu?: number; keepalive?: number }
 export type CLIAuthorization = {
   request_id: string
   status: string
@@ -213,6 +220,11 @@ export class ServiceAPI {
   async savePeerConfig(networkID: string, peerID: string, config: PeerConfig): Promise<void> {
     await this.requestVoid(`/api/v1/networks/${encodeURIComponent(networkID)}/nodes/${encodeURIComponent(peerID)}/config`, {
       method: 'PUT', body: JSON.stringify(config),
+    })
+  }
+  async updateNodeSettings(networkID: string, peerID: string, settings: NodeSettingsPatch): Promise<NodeSettingsPatch> {
+    return this.requestJSON<NodeSettingsPatch>(`/api/v1/networks/${encodeURIComponent(networkID)}/nodes/${encodeURIComponent(peerID)}`, {
+      method: 'PATCH', body: JSON.stringify(settings),
     })
   }
   async deletePeer(networkID: string, peerID: string): Promise<void> {
