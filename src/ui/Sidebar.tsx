@@ -56,10 +56,13 @@ export function Sidebar({ api, username, authMethod, serviceVersion, serviceVers
 }
 
 export function Brand() {
+  const meta = __DASHBOARD_VERSION__ && __DASHBOARD_VERSION__ !== 'dev'
+    ? `${__DASHBOARD_VERSION__} · ${__DASHBOARD_COMMIT__}`
+    : __DASHBOARD_COMMIT__
   return (
-    <a className="brand" href="https://peerimeter.app/" aria-label={`Peerimeter home, dashboard commit ${__DASHBOARD_COMMIT__}`}>
+    <a className="brand" href="https://peerimeter.app/" aria-label={`Peerimeter home, dashboard ${meta}`}>
       <span className="brand-icon">p<span>.</span></span>
-      <span>peerimeter<small>NETWORK DASHBOARD · {__DASHBOARD_COMMIT__}</small></span>
+      <span>peerimeter<small>NETWORK DASHBOARD · {meta}</small></span>
     </a>
   )
 }
