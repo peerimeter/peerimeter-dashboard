@@ -403,6 +403,10 @@ export function useDashboardController() {
     if (tunnelAddress && tunnelAddress !== (active.tunnel_address ?? '')) {
       settingsPatch.tunnel_address = tunnelAddress
     }
+    if (mtuRaw === '' && peerConfig.mtu !== undefined) {
+      setError('MTU cannot be cleared once configured')
+      return
+    }
     if (mtuRaw !== '') {
       const mtu = Number(mtuRaw)
       if (!Number.isInteger(mtu) || mtu < 576 || mtu > 65535) {
@@ -412,6 +416,10 @@ export function useDashboardController() {
       if (mtu !== (peerConfig.mtu ?? active.mtu)) {
         settingsPatch.mtu = mtu
       }
+    }
+    if (keepaliveRaw === '' && peerConfig.keepalive !== undefined) {
+      setError('Keepalive cannot be cleared once configured')
+      return
     }
     if (keepaliveRaw !== '') {
       const keepalive = Number(keepaliveRaw)
@@ -428,23 +436,28 @@ export function useDashboardController() {
       version: 1,
       name: String(form.get('name') ?? '').trim(),
       notes: String(form.get('notes') ?? '').trim(),
-      ...(settingsPatch.mtu !== undefined ? { mtu: settingsPatch.mtu } : {}),
-      ...(settingsPatch.keepalive !== undefined ? { keepalive: settingsPatch.keepalive } : {}),
     }
     setBusy(true)
     setError('')
     try {
-      await api.savePeerConfig(selectedID, active.node_id, config)
       if (Object.keys(settingsPatch).length > 0) {
         await api.updateNodeSettings(selectedID, active.node_id, settingsPatch)
       }
       if (!isSavePeerCurrent()) return
+      const nextConfig = {
+        ...config,
+        ...(settingsPatch.mtu !== undefined ? { mtu: settingsPatch.mtu } : {}),
+        ...(settingsPatch.keepalive !== undefined ? { keepalive: settingsPatch.keepalive } : {}),
+      }
+      await api.savePeerConfig(selectedID, active.node_id, nextConfig)
+      if (!isSavePeerCurrent()) return
       peerNameEditID.current = { ...peerNameEditID.current, [active.node_id]: (peerNameEditID.current[active.node_id] ?? 0) + 1 }
-      setPeerConfig(config)
-      setPeerNames((previous) => ({ ...previous, [active.node_id]: String(config.name) }))
+      setPeerConfig(nextConfig)
+      setPeerNames((previous) => ({ ...previous, [active.node_id]: String(nextConfig.name) }))
       if (settingsPatch.tunnel_address !== undefined) {
+        const isPeerRefreshCurrent = beginRequest(peerLoadID, sessionID)
         const updatedPeers = await api.peers(selectedID)
-        if (!isSavePeerCurrent()) return
+        if (!isPeerRefreshCurrent()) return
         setPeers(updatedPeers)
       }
       closeModal()
