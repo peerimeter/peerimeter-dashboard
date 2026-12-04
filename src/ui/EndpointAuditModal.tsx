@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { EndpointAuditEvent, ServiceAPI } from '../api'
+import { formatDateTime } from './datetime'
 import './endpoint-audit-modal.css'
 
 const PAGE_SIZE = 20
@@ -149,9 +150,9 @@ export function EndpointAuditModal({ api, networkID, names, onClose }: {
           {events.length === 0 && !hasMore && <p className="no-results">No endpoint audit events were recorded for this network.</p>}
           {events.length > 0 && <>
           <div className="audit-list">{visible.map(event => <article className="audit-event" key={event.id}>
-            <div className="audit-event-heading"><strong>{event.kind.replaceAll('_', ' ')}</strong><time dateTime={event.received_at}>{new Date(event.received_at).toLocaleString()} · received</time></div>
+            <div className="audit-event-heading"><strong>{event.kind.replaceAll('_', ' ')}</strong><time dateTime={event.received_at}>{formatDateTime(event.received_at)} · received</time></div>
             <div className="audit-facts">
-              {event.occurred_at && <span>Occurred <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleString()}</time></span>}
+              {event.occurred_at && <span>Occurred <time dateTime={event.occurred_at}>{formatDateTime(event.occurred_at)}</time></span>}
               <span>Origin <b>{event.origin}</b></span>
               <span>Node <code>{names[event.node_id] || event.node_id}</code></span>
               {event.peer_node_id && <span>Peer <code>{names[event.peer_node_id] || event.peer_node_id}</code></span>}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Laptop, ShieldCheck, Trash2 } from 'lucide-react'
 import type { CLICredential, CLIAuthorization } from '../api'
 import { ServiceAPI } from '../api'
+import { formatDateTime } from './datetime'
 
 const MAX_CLI_AUTHORIZED_NETWORKS = 64
 
@@ -154,7 +155,7 @@ export function CLICredentialsManager({ api, networks, onBack, onRevoked }: { ap
         <div className="cli-credential-icon"><Laptop size={17} /></div>
         <div className="cli-credential-details">
           <strong>{credential.name || 'Peerimeter CLI'}</strong>
-          <small>Owner: {credential.username || 'unknown'} · Created {formatDate(credential.created_at)}{credential.last_used_at ? ` · Last used ${formatDate(credential.last_used_at)}` : ''}</small>
+          <small>Owner: {credential.username || 'unknown'} · Created {formatDateTime(credential.created_at)}{credential.last_used_at ? ` · Last used ${formatDateTime(credential.last_used_at)}` : ''}</small>
           <span>{credential.network_ids.map((id) => networkNames.get(id) ?? id).join(', ') || 'No networks'}</span>
         </div>
         {credential.revoked_at ? <span className="cli-revoked-label">Revoked</span> : <button className="button danger compact" disabled={revoking !== ''} onClick={() => void revoke(credential.id)}><Trash2 size={13} />{revoking === credential.id ? 'Revoking…' : 'Revoke'}</button>}
@@ -183,9 +184,4 @@ export function isSafeLoopbackCallback(raw: string): boolean {
     const port = Number(callback.port)
     return callback.protocol === 'http:' && loopback && Number.isInteger(port) && port > 0 && port <= 65535 && callback.pathname !== '/' && callback.username === '' && callback.password === '' && callback.hash === '' && knownParameters && uniqueParameters && hasState && (hasCode !== hasError)
   } catch { return false }
-}
-
-function formatDate(raw: string): string {
-  const value = new Date(raw)
-  return Number.isNaN(value.valueOf()) ? 'unknown date' : value.toLocaleString()
 }
