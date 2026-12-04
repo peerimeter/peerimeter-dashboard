@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, History } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PathHealth, Peer, PeerHealthSnapshot, ServiceAPI } from '../api'
+import { formatDateTime } from './datetime'
 import { readBooleanPreference, writeBooleanPreference } from './preferences'
 import { EndpointAuditModal } from './EndpointAuditModal'
 import './peer-health-graph.css'
@@ -155,7 +156,7 @@ function PathDetail({ from, to, path }: { from: string; to: string; path?: PathH
   return <div className="health-direction">
     <span>{from} → {to}</span>
     <strong className={state}>{state}</strong>
-    {handshake && <small>Last verified <time dateTime={handshake}>{new Date(handshake).toLocaleString()}</time></small>}
+    {handshake && <small>Last verified <time dateTime={handshake}>{formatDateTime(handshake)}</time></small>}
   </div>
 }
 

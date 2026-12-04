@@ -1,8 +1,7 @@
 import { ChevronRight, Cpu, Globe2, Plus, RefreshCw, Search } from 'lucide-react'
 import type { Network, Peer } from '../api'
+import { formatDateTime } from './datetime'
 import { shortKey } from './format'
-
-const lastActiveDateTimeFormatters = new Map<string, Intl.DateTimeFormat>()
 
 export function WelcomeSection({ loading, failed, onRefresh, onCreateNetwork }: {
   loading: boolean
@@ -99,15 +98,7 @@ function formatLastActive(value?: string): { label: string; dateTime?: string; t
       : Math.abs(elapsedHours) < 24
         ? relativeTime.format(elapsedHours, 'hour')
         : relativeTime.format(elapsedDays, 'day')
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  let formatter = lastActiveDateTimeFormatters.get(timeZone)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(undefined, {
-      dateStyle: 'medium', timeStyle: 'medium', timeZone,
-    })
-    lastActiveDateTimeFormatters.set(timeZone, formatter)
-  }
-  return { label, dateTime: date.toISOString(), title: formatter.format(date) }
+  return { label, dateTime: date.toISOString(), title: formatDateTime(date) }
 }
 
 function LastActive({ value }: { value?: string }) {
