@@ -141,16 +141,22 @@ the origin that exposes the API root.
 
 ### Using Devbox for E2E tests
 
-The Devbox setup keeps Playwright itself in npm and provides the matching
-browser bundle and fontconfig. After installing Devbox and direnv, allow the
-repository's `.envrc` once with `direnv allow`. Then run the npm command
-directly:
+On Linux and Apple Silicon, the Devbox setup keeps Playwright itself in npm
+and provides the matching browser bundle and fontconfig. After installing
+Devbox and direnv, allow the repository's `.envrc` once with `direnv allow`.
+Then run the npm command directly:
 
 ```sh
 npm run test:e2e
 ```
 
 The same command is available through `devbox run e2e`.
+
+The pinned Nix browser bundle is unavailable on Intel macOS, so Devbox skips
+its Nix packages there and uses the native npm setup instead. Install Node.js
+22 and npm, install Chromium with `npx playwright install chromium`, then run
+`npm run test:e2e`. The `.envrc` leaves `PLAYWRIGHT_BROWSERS_PATH` unset on
+that platform so Playwright uses its normal browser cache.
 
 ## License
 
