@@ -139,6 +139,19 @@ proxy `/api/` and `/auth/` to the Peerimeter Service on the same host and HTTPS 
 dashboard defaults its service URL to the current origin; on sign-in, provide
 the origin that exposes the API root.
 
+### Using Devbox for E2E tests
+
+The Devbox setup keeps Playwright itself in npm and provides the matching
+browser bundle and fontconfig. After installing Devbox and direnv, allow the
+repository's `.envrc` once with `direnv allow`. Then run the npm command
+directly:
+
+```sh
+npm run test:e2e
+```
+
+The same command is available through `devbox run e2e`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
