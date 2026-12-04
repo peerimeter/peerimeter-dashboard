@@ -1,17 +1,23 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.17.5/.schema/devbox.schema.json",
   "packages": {
-    "nodejs": "22",
-    "github:zerosuxx/nixpkgs/main#playwright-browsers_1_63_0": {},
+    "nodejs": {
+      "version": "22",
+      "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
+    },
+    "github:zerosuxx/nixpkgs/main#playwright-browsers_1_63_0": {
+      "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
+    },
     "fontconfig": {
       "version": "2.18.3",
-      "outputs": ["out"]
+      "outputs": ["out"],
+      "platforms": ["aarch64-darwin", "aarch64-linux", "x86_64-linux"]
     }
   },
   "shell": {
     "init_hook": [
-      "export FONTCONFIG_FILE=\"$DEVBOX_PACKAGES_DIR/etc/fonts/fonts.conf\"",
-      "export PLAYWRIGHT_BROWSERS_PATH=\"$DEVBOX_PACKAGES_DIR\""
+      "case \"$(uname -s):$(uname -m)\" in Linux:x86_64|Linux:aarch64) export FONTCONFIG_FILE=\"$DEVBOX_PACKAGES_DIR/etc/fonts/fonts.conf\" ;; *) unset FONTCONFIG_FILE ;; esac",
+      "case \"$(uname -s):$(uname -m)\" in Linux:x86_64|Linux:aarch64|Darwin:arm64|Darwin:aarch64) export PLAYWRIGHT_BROWSERS_PATH=\"$DEVBOX_PACKAGES_DIR\" ;; *) unset PLAYWRIGHT_BROWSERS_PATH ;; esac"
     ],
     "scripts": {
       "e2e": "npm run test:e2e"
