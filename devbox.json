@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.17.5/.schema/devbox.schema.json",
+  "packages": {
+    "nodejs": "22",
+    "github:zerosuxx/nixpkgs/main#playwright-browsers_1_63_0": {},
+    "fontconfig": {
+      "version": "2.18.3",
+      "outputs": ["out"]
+    }
+  },
+  "shell": {
+    "init_hook": [
+      "export FONTCONFIG_FILE=\"$DEVBOX_PACKAGES_DIR/etc/fonts/fonts.conf\"",
+      "export PLAYWRIGHT_BROWSERS_PATH=\"$DEVBOX_PACKAGES_DIR\""
+    ],
+    "scripts": {
+      "e2e": "npm run test:e2e"
+    }
+  }
+}
