@@ -195,7 +195,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
       <span>OS <code>{active.os || '—'}</code></span>
       <span>MTU <code>{active.mtu ?? '—'}</code></span>
       <span>Keepalive <code>{active.keepalive !== undefined ? `${active.keepalive}s` : '—'}</code></span>
-      <span>IPv6 (primary interface) <code>{active.ipv6 ? (active.ipv6.primary_interface ? 'Enabled' : 'Disabled') : '—'}</code></span>
+      <span>IPv6 (interface) <code>{active.ipv6 ? (active.ipv6.primary_interface ? 'Enabled' : 'Disabled') : '—'}</code></span>
       <span>IPv6 (global) <code>{active.ipv6 ? (active.ipv6.global ? 'Enabled' : 'Disabled') : '—'}</code></span>
       <span>Local DNS (hosts file) <code>{active.hosts_file_managed !== undefined ? (active.hosts_file_managed ? 'Enabled' : 'Disabled') : '—'}</code></span>
       <span>Primary interface <code>{active.primary_interface || '—'} · {active.local_addresses?.join(', ') || '—'}</code></span>
