@@ -22,7 +22,9 @@ uses the entered API key to exchange it for a signed, HttpOnly service cookie.
 After a successful exchange, the key is cleared from the dashboard's
 credentials; tab-scoped `sessionStorage` keeps the service URL and auth mode so
 the tab can restore the cookie session after a reload. The API key is not saved
-there. The signed cookie expires after 12 hours. GitHub SSO admits active
+there. The remembered service URL lets a new tab verify and restore the same
+browser cookie session without copying API keys between tabs. The signed cookie
+expires after 12 hours. GitHub SSO admits active
 members of the configured organization team and uses the same service cookie
 session. GitHub sign-in needs `sessionStorage` for its OAuth return state; if
 the browser denies storage, API-key sign-in and an already active cookie

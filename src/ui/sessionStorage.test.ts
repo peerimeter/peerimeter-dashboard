@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, startGitHubSignIn } from './sessionStorage'
+import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, sessionRestoreStrategy, startGitHubSignIn } from './sessionStorage'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -56,5 +56,15 @@ describe('session storage recovery', () => {
     expect(storage.get('peerimeter.session')).toBe('{"url":"https://service.example","authMode":"session"}')
     expect(clearSavedSession('peerimeter.session')).toBe(true)
     expect(storage.has('peerimeter.session')).toBe(false)
+  })
+
+  it('restores a shared cookie session in a new tab without copying credentials', () => {
+    expect(sessionRestoreStrategy({ url: 'https://service.example', key: '' })).toBe('session')
+  })
+
+  it('keeps bearer credentials scoped to the current tab during session recovery', () => {
+    expect(sessionRestoreStrategy({ url: 'https://service.example', key: 'tab-secret' })).toBe('bearer')
+    expect(sessionRestoreStrategy({ url: '', key: '' })).toBeNull()
+    expect(sessionRestoreStrategy({ url: 'https://service.example', key: '', authMode: 'password' })).toBeNull()
   })
 })

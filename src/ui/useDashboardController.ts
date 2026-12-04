@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultServiceURL, joinCommands, rememberServiceURL, savedServiceURLs, ServiceAPI } from '../api'
 import type { AuthSession, Network, Peer, PeerConfig } from '../api'
 import { slug } from './format'
-import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, startGitHubSignIn } from './sessionStorage'
+import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, sessionRestoreStrategy, startGitHubSignIn } from './sessionStorage'
 import { loadMissingPeerNames } from './peerNames'
 
 type Credentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
@@ -92,7 +92,7 @@ export function useDashboardController() {
   const [serviceURLs, setServiceURLs] = useState(() => savedServiceURLs(configuredServiceURL, location.origin))
   const [checkingSession, setCheckingSession] = useState(() => {
     const current = saved()
-    return Boolean(current.url && (current.key || current.authMode === 'session' || current.authMode === 'github'))
+    return sessionRestoreStrategy(current) !== null
   })
   const [api, setAPI] = useState<ServiceAPI | null>(null)
   const [username, setUsername] = useState('')
@@ -233,11 +233,13 @@ export function useDashboardController() {
   useEffect(() => {
     const current = saved()
     setCredentials(current)
-    if ((!current.key && current.authMode !== 'github' && current.authMode !== 'session') || !current.url) {
+    const restoreStrategy = sessionRestoreStrategy(current)
+    if (!restoreStrategy) {
       setCheckingSession(false)
       return
     }
-    const client = current.authMode === 'session' || current.authMode === 'github'
+    const hasSavedSessionState = Boolean(current.key || current.authMode === 'github' || current.authMode === 'session')
+    const client = restoreStrategy === 'session'
       ? new ServiceAPI(current.url, '', 'session')
       : new ServiceAPI(current.url, current.key, 'bearer')
     let restoreActive = true
@@ -245,7 +247,7 @@ export function useDashboardController() {
       restoreActive = false
       if (!clearSavedSession(SESSION_STORAGE_KEY)) setSessionStorageUnavailable(true)
       setCredentials({ url: current.url, key: '' })
-      setError('Could not restore your session. Please sign in again.')
+      if (hasSavedSessionState) setError('Could not restore your session. Please sign in again.')
       setBusy(false)
       setCheckingSession(false)
     }, SESSION_RESTORE_TIMEOUT_MS)
@@ -265,15 +267,17 @@ export function useDashboardController() {
       if (!restoreActive) return
       setCredentials({ url: current.url, key: '', authMode: 'session' })
       if (!saveSession(SESSION_STORAGE_KEY, { url: current.url, key: '', authMode: 'session' })) setSessionStorageUnavailable(true)
+      const rememberedURLs = rememberServiceURL(current.url)
+      setServiceURLs([...new Set([...rememberedURLs, ...savedServiceURLs(configuredServiceURL, location.origin)])])
       setUsername(restoredSession.username)
       setAuthMethod(restoredSession.auth_method)
       setAPI(restoredClient)
       setCheckingSession(false)
     }).catch(() => {
       if (!restoreActive) return
-      if (!clearSavedSession(SESSION_STORAGE_KEY)) setSessionStorageUnavailable(true)
+      if (hasSavedSessionState && !clearSavedSession(SESSION_STORAGE_KEY)) setSessionStorageUnavailable(true)
       setCredentials({ url: current.url, key: '' })
-      setError('Could not restore your session. Please sign in again.')
+      if (hasSavedSessionState) setError('Could not restore your session. Please sign in again.')
       setCheckingSession(false)
     }).finally(() => {
       window.clearTimeout(timeoutID)
