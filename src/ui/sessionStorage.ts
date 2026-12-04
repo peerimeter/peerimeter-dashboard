@@ -16,6 +16,15 @@ export function clearSavedSession(key: string) {
   }
 }
 
+export type SessionRestoreCredentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
+
+export function sessionRestoreStrategy(credentials: SessionRestoreCredentials): 'bearer' | 'session' | null {
+  if (!credentials.url) return null
+  if (credentials.key) return 'bearer'
+  if (credentials.authMode === 'password') return null
+  return 'session'
+}
+
 export function startGitHubSignIn(key: string, credentials: unknown, redirect: () => void) {
   if (!saveSession(key, credentials)) return false
   redirect()
