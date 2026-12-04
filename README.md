@@ -3,8 +3,8 @@
 The Peerimeter Dashboard is a small React and TypeScript control panel for the
 current Peerimeter Service API. It supports API-key or configured GitHub SSO sign-in, creating and
 listing managed networks, listing registered peers, editing peer display
-metadata, deleting peers, and copying install/join commands for Linux, macOS,
-and Windows.
+metadata, deleting peers, copying install/join commands for Linux, macOS, and
+Windows, and authorizing or revoking named CLI credentials.
 
 ![Slow demonstration of dashboard sign-in, network creation, peer editing, and join commands](public/dashboard-demo.gif)
 
@@ -28,6 +28,18 @@ session. GitHub sign-in needs `sessionStorage` for its OAuth return state; if
 the browser denies storage, API-key sign-in and an already active cookie
 session still work, but GitHub sign-in is unavailable and a reload may require
 signing in again.
+
+Browser enrollment opens a dashboard consent page when an agent runs
+`peerimeter-agent join --api-url`. A signed-in administrator selects one or
+more existing networks and approves a named CLI installation. The dashboard's
+CLI credentials view lists non-secret metadata and can revoke a credential.
+The current service authentication model gives dashboard administrators access
+to all configured networks; the consent screen narrows each CLI credential's
+network scope but does not implement per-user roles. CLI authorization requires
+the service's PostgreSQL storage backend for durable, one-time code redemption.
+Revocation blocks future API requests, but does not stop a running WireGuard
+tunnel or remove its peer registrations; the operator must stop/leave the
+network and an administrator must remove the peer registration separately.
 
 Peer registration details are read-only. The dashboard saves a display name
 and notes as the peer's version 1 node config document. Deleting a peer removes

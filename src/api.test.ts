@@ -142,6 +142,33 @@ describe('ServiceAPI', () => {
     await new ServiceAPI('https://service.example.com', 'key').joinToken('mesh one')
     expect(fetcher.mock.calls[0][0]).toBe('https://service.example.com/api/v1/join-bundle?network_id=mesh%20one')
   })
+
+  it('loads and approves a CLI authorization using the signed dashboard session', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ request_id: 'request-1', status: 'pending', networks: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ callback_url: 'http://127.0.0.1:41231/callback?code=once&state=state' }), { status: 200 }))
+    vi.stubGlobal('fetch', fetcher)
+    const api = new ServiceAPI('https://service.example.com', '', 'session')
+    await expect(api.cliAuthorization('request-1')).resolves.toMatchObject({ status: 'pending' })
+    await expect(api.approveCLIAuthorization('request-1', 'laptop', ['mesh-a'])).resolves.toContain('127.0.0.1')
+    expect(fetcher.mock.calls[0][1]).toEqual(expect.objectContaining({ credentials: 'include', headers: {} }))
+    expect(fetcher.mock.calls[1][1]).toEqual(expect.objectContaining({
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_name: 'laptop', network_ids: ['mesh-a'] }),
+    }))
+  })
+
+  it('lists CLI credential metadata and revokes a selected credential', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ credentials: [{ id: 'cred-1', name: 'laptop', username: 'octocat', created_at: '2026-01-01T00:00:00Z', network_ids: ['mesh-a'] }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetcher)
+    const api = new ServiceAPI('https://service.example.com', '', 'session')
+    await expect(api.cliCredentials()).resolves.toEqual([expect.objectContaining({ id: 'cred-1', username: 'octocat' })])
+    await expect(api.revokeCLICredential('cred-1')).resolves.toBeUndefined()
+    expect(fetcher.mock.calls[1][0]).toBe('https://service.example.com/api/v1/cli/credentials/cred-1')
+    expect(fetcher.mock.calls[1][1]).toEqual(expect.objectContaining({ method: 'DELETE', credentials: 'include' }))
+  })
 })
 
 describe('defaultServiceURL', () => {

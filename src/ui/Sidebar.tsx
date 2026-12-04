@@ -1,11 +1,11 @@
-import { ArrowUpRight, ChevronRight, CircleHelp, LogOut, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, CircleHelp, KeyRound, LogOut, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useState } from 'react'
 import type { Network } from '../api'
 import { ServiceAPI } from '../api'
 import { ServiceVersionText } from './ServiceVersionText'
 import { readBooleanPreference, writeBooleanPreference } from './preferences'
 
-export function Sidebar({ api, username, authMethod, serviceVersion, serviceVersionLoading, networks, selectedID, loading, failed, onCreateNetwork, onSelectNetwork, onSignOut }: {
+export function Sidebar({ api, username, authMethod, serviceVersion, serviceVersionLoading, networks, selectedID, loading, failed, onCreateNetwork, onSelectNetwork, onShowCliCredentials, onSignOut }: {
   api: ServiceAPI
   username: string
   authMethod: 'api_key' | 'github'
@@ -17,6 +17,7 @@ export function Sidebar({ api, username, authMethod, serviceVersion, serviceVers
   failed: boolean
   onCreateNetwork: () => void
   onSelectNetwork: (id: string) => void
+  onShowCliCredentials: () => void
   onSignOut: () => void
 }) {
   const [collapsed, setCollapsed] = useState(() => readBooleanPreference('peerimeter.sidebar-collapsed'))
@@ -48,6 +49,7 @@ export function Sidebar({ api, username, authMethod, serviceVersion, serviceVers
       <a className="help-card" href="https://github.com/peerimeter/.github/blob/main/README.md#quick-setup-register-agents-through-the-service" target="_blank" rel="noreferrer">
         <CircleHelp size={16} /><span><b>Need a hand?</b><small>Read the setup guide</small></span><ArrowUpRight size={13} />
       </a>
+      <button className="logout" onClick={onShowCliCredentials} title={collapsed ? 'CLI credentials' : undefined}><KeyRound size={15} /><span>CLI credentials</span></button>
       <button className="logout" onClick={onSignOut} title={collapsed ? 'Disconnect' : undefined}><LogOut size={15} /><span>Disconnect</span></button>
     </div>
   </aside>

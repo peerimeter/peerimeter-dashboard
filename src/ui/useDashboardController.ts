@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultServiceURL, joinCommands, rememberServiceURL, savedServiceURLs, ServiceAPI } from '../api'
 import type { AuthSession, Network, Peer, PeerConfig } from '../api'
 import { slug } from './format'
-import { clearSavedSession, saveSession, startGitHubSignIn } from './sessionStorage'
+import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, startGitHubSignIn } from './sessionStorage'
 import { loadMissingPeerNames } from './peerNames'
 
 type Credentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
@@ -310,10 +310,14 @@ export function useDashboardController() {
   }
 
   function signInWithGitHub() {
-    const targetURL = credentials.url.trim()
-    if (!targetURL) return
+    let targetURL: string
+    try { targetURL = resolveOAuthServiceURL(credentials.url, location.origin) }
+    catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Service URL must be an absolute HTTP(S) URL')
+      return
+    }
     const githubCredentials = { url: targetURL, key: '', authMode: 'session' as const }
-    const redirectURL = `${targetURL.replace(/\/+$/, '')}/auth/github/login`
+    const redirectURL = githubLoginURL(targetURL, location.search, location.origin)
     if (!startGitHubSignIn(SESSION_STORAGE_KEY, githubCredentials, () => location.assign(redirectURL))) {
       setSessionStorageUnavailable(true)
       setError('GitHub sign-in needs session storage. Enable it or use password sign-in.')

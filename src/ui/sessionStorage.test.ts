@@ -1,9 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearSavedSession, saveSession, startGitHubSignIn } from './sessionStorage'
+import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, startGitHubSignIn } from './sessionStorage'
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('session storage recovery', () => {
+  it('carries CLI consent back to the configured dashboard after service-hosted SSO', () => {
+    const requestID = '0123456789012345678901234567890123456789012'
+    const loginURL = new URL(githubLoginURL('https://api.peerimeter.example', `?cli_request=${requestID}`, 'https://dashboard.example'))
+
+    expect(loginURL.origin).toBe('https://api.peerimeter.example')
+    expect(loginURL.pathname).toBe('/auth/github/login')
+    expect(loginURL.searchParams.get('return_to')).toBe(`/?cli_request=${requestID}`)
+  })
+
+  it('resolves an empty or root-relative service URL against the dashboard origin', () => {
+    expect(resolveOAuthServiceURL('', 'https://dashboard.example')).toBe('https://dashboard.example')
+    expect(resolveOAuthServiceURL('/service', 'https://dashboard.example')).toBe('https://dashboard.example/service')
+    expect(githubLoginURL('/service', '?cli_request=request-id', 'https://dashboard.example'))
+      .toBe('https://dashboard.example/service/auth/github/login?return_to=%2F%3Fcli_request%3Drequest-id')
+  })
+
+  it('rejects unsafe service URLs before constructing the GitHub login target', () => {
+    expect(() => resolveOAuthServiceURL('javascript:alert(1)', 'https://dashboard.example')).toThrow('Service URL')
+    expect(() => resolveOAuthServiceURL('https://service.example?token=secret', 'https://dashboard.example')).toThrow('Service URL')
+  })
+
   it('keeps session actions usable when storage writes and removals are denied', () => {
     vi.stubGlobal('sessionStorage', {
       setItem: () => { throw new DOMException('Denied', 'SecurityError') },
