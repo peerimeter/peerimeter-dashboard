@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { canAuthorizeNetworks, isSafeLoopbackCallback, toggleCLIAuthorizedNetwork } from './CliAccess'
+import { canAuthorizeNetworks, cliCredentialListState, isSafeLoopbackCallback, toggleCLIAuthorizedNetwork } from './CliAccess'
+
+describe('CLI credential list state', () => {
+  it('does not present an empty state when loading credentials fails', () => {
+    expect(cliCredentialListState(false, 0, true)).toBe('error')
+  })
+
+  it('keeps already-loaded credentials visible when a refresh fails', () => {
+    expect(cliCredentialListState(false, 2, true)).toBe('list')
+  })
+
+  it('shows an empty state only after a successful empty response', () => {
+    expect(cliCredentialListState(false, 0, false)).toBe('empty')
+  })
+})
 
 describe('CLI network authorization limit', () => {
   it('allows exactly 64 network selections and rejects a 65th addition', () => {

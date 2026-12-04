@@ -105,6 +105,7 @@ export function CLICredentialsManager({ api, networks, onBack, onRevoked }: { ap
   const [error, setError] = useState('')
   const loadGeneration = useRef(0)
   const networkNames = new Map(networks.map((network) => [network.id, network.name]))
+  const listState = cliCredentialListState(loading, credentials.length, error !== '')
 
   async function load() {
     const requestGeneration = ++loadGeneration.current
@@ -148,7 +149,7 @@ export function CLICredentialsManager({ api, networks, onBack, onRevoked }: { ap
       <div className="cli-credentials-actions"><button className="button secondary compact" onClick={onBack}><ArrowLeft size={13} /> Networks</button><button className="button secondary compact" onClick={() => void load()} disabled={loading}>Refresh</button></div>
     </div>
     {error && <p className="cli-access-error" role="alert">{error}</p>}
-    {loading ? <p className="cli-access-muted" role="status">Loading credentials…</p> : credentials.length === 0 ? <div className="cli-credentials-empty"><Laptop size={20} /><span>No CLI credentials have been authorized.</span></div> : <div className="cli-credentials-list">
+    {listState === 'loading' ? <p className="cli-access-muted" role="status">Loading credentials…</p> : listState === 'empty' ? <div className="cli-credentials-empty"><Laptop size={20} /><span>No CLI credentials have been authorized.</span></div> : listState === 'list' ? <div className="cli-credentials-list">
       {credentials.map((credential) => <article className="cli-credential-row" key={credential.id}>
         <div className="cli-credential-icon"><Laptop size={17} /></div>
         <div className="cli-credential-details">
@@ -158,8 +159,14 @@ export function CLICredentialsManager({ api, networks, onBack, onRevoked }: { ap
         </div>
         {credential.revoked_at ? <span className="cli-revoked-label">Revoked</span> : <button className="button danger compact" disabled={revoking !== ''} onClick={() => void revoke(credential.id)}><Trash2 size={13} />{revoking === credential.id ? 'Revoking…' : 'Revoke'}</button>}
       </article>)}
-    </div>}
+    </div> : null}
   </section>
+}
+
+export function cliCredentialListState(loading: boolean, credentialCount: number, hasError: boolean): 'loading' | 'error' | 'empty' | 'list' {
+  if (loading) return 'loading'
+  if (credentialCount > 0) return 'list'
+  return hasError ? 'error' : 'empty'
 }
 
 export function isSafeLoopbackCallback(raw: string): boolean {
