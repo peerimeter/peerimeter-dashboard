@@ -154,8 +154,50 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         placeholder="Optional notes about this peer"
       />
     </label>
+    <label>
+      WireGuard IP
+      <input
+        name="tunnel_address"
+        key={`tunnel-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
+        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        defaultValue={active.tunnel_address ?? ''}
+        placeholder="10.90.0.1"
+      />
+    </label>
+    <label>
+      MTU
+      <input
+        name="mtu"
+        type="number"
+        min={576}
+        max={65535}
+        key={`mtu-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
+        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        defaultValue={peerConfig.mtu ?? active.mtu ?? ''}
+        placeholder="1420"
+      />
+    </label>
+    <label>
+      Keepalive (seconds)
+      <input
+        name="keepalive"
+        type="number"
+        min={0}
+        max={65535}
+        key={`keepalive-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
+        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        defaultValue={peerConfig.keepalive ?? active.keepalive ?? ''}
+        placeholder="25"
+      />
+    </label>
     <div className="peer-facts">
       <span>Agent version <code>{active.agent_cli_version || '—'}</code></span>
+      <span>OS <code>{active.os || '—'}</code></span>
+      <span>MTU <code>{active.mtu ?? '—'}</code></span>
+      <span>Keepalive <code>{active.keepalive !== undefined ? `${active.keepalive}s` : '—'}</code></span>
+      <span>IPv6 (primary interface) <code>{active.ipv6 ? (active.ipv6.primary_interface ? 'Enabled' : 'Disabled') : '—'}</code></span>
+      <span>IPv6 (global) <code>{active.ipv6 ? (active.ipv6.global ? 'Enabled' : 'Disabled') : '—'}</code></span>
+      <span>Local DNS (hosts file) <code>{active.hosts_file_managed !== undefined ? (active.hosts_file_managed ? 'Enabled' : 'Disabled') : '—'}</code></span>
       <span>Primary interface <code>{active.primary_interface || '—'} · {active.local_addresses?.join(', ') || '—'}</code></span>
       <span>Public key <code>{shortKey(active.public_key)}</code></span>
       <span>Listen port <code>{active.listen_port ?? '—'}</code></span>
