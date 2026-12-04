@@ -36,6 +36,21 @@ export type EndpointAuditPage = { version: number; events: EndpointAuditEvent[];
 export type EndpointAuditOptions = { after?: number; before?: number; until?: number; order?: 'asc' | 'desc'; signal?: AbortSignal }
 export type AuthSession = { username: string; auth_method: 'api_key' | 'github'; expires_at?: number }
 export type PeerConfig = { version: number; name?: string; notes?: string; [key: string]: unknown }
+export type CLIAuthorization = {
+  request_id: string
+  status: string
+  device_name?: string
+  networks: Network[]
+}
+export type CLICredential = {
+  id: string
+  name: string
+  username: string
+  created_at: string
+  last_used_at?: string
+  revoked_at?: string
+  network_ids: string[]
+}
 
 const MAX_SAVED_SERVICE_URLS = 20
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
@@ -206,6 +221,26 @@ export class ServiceAPI {
   async joinToken(networkID: string): Promise<string> {
     const result = await this.requestJSON<{ token: string }>(`/api/v1/join-bundle?network_id=${encodeURIComponent(networkID)}`)
     return result.token
+  }
+  async cliAuthorization(requestID: string): Promise<CLIAuthorization> {
+    return this.requestJSON<CLIAuthorization>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}`)
+  }
+  async approveCLIAuthorization(requestID: string, name: string, networkIDs: string[]): Promise<string> {
+    const result = await this.requestJSON<{ callback_url: string }>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}/approve`, {
+      method: 'POST', body: JSON.stringify({ device_name: name, network_ids: networkIDs }),
+    })
+    return result.callback_url
+  }
+  async denyCLIAuthorization(requestID: string): Promise<string> {
+    const result = await this.requestJSON<{ callback_url: string }>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}/deny`, { method: 'POST' })
+    return result.callback_url
+  }
+  async cliCredentials(): Promise<CLICredential[]> {
+    const result = await this.requestJSON<{ credentials: CLICredential[] }>('/api/v1/cli/credentials')
+    return result.credentials ?? []
+  }
+  async revokeCLICredential(id: string): Promise<void> {
+    await this.requestVoid(`/api/v1/cli/credentials/${encodeURIComponent(id)}`, { method: 'DELETE' })
   }
 }
 

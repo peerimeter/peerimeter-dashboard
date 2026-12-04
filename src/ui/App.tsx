@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Activity, Check, ChevronRight, Globe2, Plus, RefreshCw, Shield, Users, X } from 'lucide-react'
 import { ServiceVersionText } from './ServiceVersionText'
 import { DashboardModal } from './DashboardModal'
@@ -6,6 +7,7 @@ import { Sidebar } from './Sidebar'
 import { PeersTableSection, WelcomeSection } from './PeersTableSection'
 import { PeerHealthGraph } from './PeerHealthGraph'
 import { useDashboardController } from './useDashboardController'
+import { CLICredentialsManager, CliConsentPage } from './CliAccess'
 import './delete-peer.css'
 
 export function App() {
@@ -20,12 +22,16 @@ export function App() {
     savePeer, deletePeer, showJoin, openNetworkModal, closeModal, copy, signOut,
     peerDeletionKey,
   } = useDashboardController()
+  const cliRequestID = new URLSearchParams(location.search).get('cli_request')
+  const [showCliCredentials, setShowCliCredentials] = useState(false)
   if (checkingSession) return <SessionRestoreScreen />
 
   if (!api) return <LoginScreen credentials={credentials} serviceURLs={serviceURLs} error={error} busy={busy} sessionStorageWarning={sessionStorageUnavailable ? sessionStorageWarning : ''} onCredentialsChange={setCredentials} onSubmit={signIn} onGitHubSignIn={signInWithGitHub} />
 
+  if (cliRequestID) return <CliConsentPage api={api} requestID={cliRequestID} />
+
   return <div className="app-shell">
-    <Sidebar api={api} username={username} authMethod={authMethod} serviceVersion={serviceVersion} serviceVersionLoading={serviceVersionLoading} networks={networks} selectedID={selectedID} loading={networksLoading} failed={networksLoadFailed} onCreateNetwork={openNetworkModal} onSelectNetwork={(id) => void selectNetwork(id)} onSignOut={signOut} />
+    <Sidebar api={api} username={username} authMethod={authMethod} serviceVersion={serviceVersion} serviceVersionLoading={serviceVersionLoading} networks={networks} selectedID={selectedID} loading={networksLoading} failed={networksLoadFailed} onCreateNetwork={openNetworkModal} onSelectNetwork={(id) => { setShowCliCredentials(false); void selectNetwork(id) }} onShowCliCredentials={() => setShowCliCredentials(true)} onSignOut={signOut} />
     <main className="main-panel">
       <header className="topbar">
         <div className="breadcrumbs">
@@ -43,7 +49,7 @@ export function App() {
       {sessionStorageUnavailable && <div className="alert" role="status">{sessionStorageWarning}</div>}
       {error && <div className="alert error-alert" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button></div>}
       {notice && <div className="alert success-alert" role="status"><Check size={15} /><span>{notice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setNotice('')}><X size={15} /></button></div>}
-      {!selected ? <WelcomeSection loading={networksLoading} failed={networksLoadFailed} onRefresh={() => void refresh()} onCreateNetwork={openNetworkModal} /> : <>
+      {showCliCredentials ? <CLICredentialsManager api={api} networks={networks} onBack={() => setShowCliCredentials(false)} /> : !selected ? <WelcomeSection loading={networksLoading} failed={networksLoadFailed} onRefresh={() => void refresh()} onCreateNetwork={openNetworkModal} /> : <>
         <section className="page-heading">
           <div>
             <div className="eyebrow">NETWORK OVERVIEW <span className="heading-dot">/</span> {selected.id}</div>
