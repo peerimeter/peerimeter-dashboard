@@ -39,3 +39,101 @@ jobs:
         run: |
           gh extension install github/gh-actions-lock
           gh actions-lock --verify
+
+  seed-version:
+    if: github.ref == 'refs/heads/main'
+    needs: [check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the initial SemVer baseline when needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --tags --force
+          if [[ -z "$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)" ]]; then
+            BASE_COMMIT="$(git rev-list --max-parents=0 "$GITHUB_SHA")"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref=refs/tags/v0.0.0 -f sha="$BASE_COMMIT"
+          fi
+
+  version:
+    if: github.ref == 'refs/heads/main'
+    needs: [seed-version]
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release_version.outputs.next }}
+      bump: ${{ steps.release_version.outputs.bump }}
+      breaking: ${{ steps.release_version.outputs.breaking }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: semver
+        name: Calculate next version from Conventional Commits
+        uses: ietf-tools/semver-action@v1.12.0
+        with:
+          token: ${{ github.token }}
+          branch: ${{ github.sha }}
+          fallbackTag: v0.0.0
+          noNewCommitBehavior: current
+          noVersionBumpBehavior: current
+      - id: release_version
+        name: Keep breaking changes on the next 0.x minor release
+        env:
+          CURRENT: ${{ steps.semver.outputs.current }}
+          NEXT: ${{ steps.semver.outputs.next }}
+          BUMP: ${{ steps.semver.outputs.bump }}
+        run: |
+          if [[ "$CURRENT" =~ ^v0\.([0-9]+)\.[0-9]+$ && "$BUMP" == major ]]; then
+            echo "next=v0.$((BASH_REMATCH[1] + 1)).0" >> "$GITHUB_OUTPUT"
+            echo "bump=minor" >> "$GITHUB_OUTPUT"
+            echo "breaking=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "next=$NEXT" >> "$GITHUB_OUTPUT"
+            echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+            if [[ "$BUMP" == major ]]; then
+              echo "breaking=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "breaking=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  release:
+    if: github.ref == 'refs/heads/main' && (needs.version.outputs.bump == 'major' || needs.version.outputs.bump == 'minor' || needs.version.outputs.bump == 'patch')
+    needs: [check, version]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION_TAG: ${{ needs.version.outputs.tag }}
+      BREAKING_RELEASE: ${{ needs.version.outputs.breaking }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create version tag and GitHub release
+        run: |
+          [[ "$VERSION_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if EXISTING_TAG="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION_TAG" --jq .object.sha 2>/dev/null)"; then
+            [[ "$EXISTING_TAG" == "$GITHUB_SHA" ]]
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$VERSION_TAG" -f sha="$GITHUB_SHA"
+          fi
+          if ! gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$VERSION_TAG" --jq .body > release-notes.md
+            if [[ "$BREAKING_RELEASE" == true ]]; then
+              { printf '## Breaking changes included\n\nThis release includes backward-incompatible changes. Review the linked pull requests for compatibility details and upgrade instructions.\n\n'; cat release-notes.md; } > release-notes-with-warning.md
+              mv release-notes-with-warning.md release-notes.md
+            fi
+            gh release create "$VERSION_TAG" --verify-tag --notes-file release-notes.md --title "$VERSION_TAG"
+          fi
