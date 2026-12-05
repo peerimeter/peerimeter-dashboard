@@ -38,11 +38,13 @@ function dashboardVersion(): string {
   const isCloudflarePagesBuild = process.env.CF_PAGES !== undefined
     || process.env.CF_PAGES_BRANCH !== undefined
     || process.env.CF_PAGES_COMMIT_SHA !== undefined
+  const isCI = process.env.CI === 'true'
 
-  if (isCloudflarePagesBuild) {
+  if (isCloudflarePagesBuild || isCI) {
     try {
       const { wasShallow, tagCount } = fetchDashboardTags()
-      console.info('Cloudflare Pages dashboard version lookup:', {
+      console.info('Dashboard version tag lookup:', {
+        ci: process.env.CI ?? null,
         cfPages: process.env.CF_PAGES ?? null,
         branch: process.env.CF_PAGES_BRANCH ?? null,
         commit: process.env.CF_PAGES_COMMIT_SHA ?? null,
@@ -58,7 +60,9 @@ function dashboardVersion(): string {
       console.warn('Could not fetch dashboard version tags in Cloudflare Pages build:', error)
     }
   } else {
-    console.info('CF_PAGES is unset; skipping the Cloudflare dashboard tag fetch.')
+    console.info('CI is not true and CF_PAGES metadata is unset; skipping the dashboard tag fetch.', {
+      ci: process.env.CI ?? null,
+    })
   }
 
   try {
