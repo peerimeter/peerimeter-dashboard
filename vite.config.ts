@@ -15,6 +15,15 @@ function dashboardCommit(): string {
   }
 }
 
+function fetchDashboardTags(): void {
+  const isShallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true'
+  const fetchArguments = isShallow
+    ? ['fetch', '--unshallow', '--tags', '--force']
+    : ['fetch', '--tags', '--force']
+
+  execFileSync('git', fetchArguments, { stdio: ['ignore', 'ignore', 'inherit'] })
+}
+
 function dashboardVersion(): string {
   const configured = process.env.DASHBOARD_VERSION?.trim() || process.env.VITE_DASHBOARD_VERSION?.trim()
   if (configured) {
@@ -23,7 +32,7 @@ function dashboardVersion(): string {
 
   if (process.env.CF_PAGES === '1') {
     try {
-      execFileSync('git', ['fetch', '--tags', '--force'], { stdio: ['ignore', 'ignore', 'inherit'] })
+      fetchDashboardTags()
     } catch (error) {
       // Keep builds working when Pages cannot fetch repository tags.
       console.warn('Could not fetch dashboard version tags in Cloudflare Pages build:', error)
