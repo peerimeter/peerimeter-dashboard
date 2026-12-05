@@ -23,7 +23,7 @@ function dashboardVersion(): string {
 
   if (process.env.CF_PAGES === '1') {
     try {
-      execFileSync('git', ['fetch', '--tags', '--force', '--depth=1'], { stdio: ['ignore', 'ignore', 'inherit'] })
+      execFileSync('git', ['fetch', '--tags', '--force'], { stdio: ['ignore', 'ignore', 'inherit'] })
     } catch (error) {
       // Keep builds working when Pages cannot fetch repository tags.
       console.warn('Could not fetch dashboard version tags in Cloudflare Pages build:', error)
