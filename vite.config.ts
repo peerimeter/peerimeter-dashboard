@@ -21,15 +21,25 @@ function dashboardVersion(): string {
     return configured
   }
 
+  if (process.env.CF_PAGES === '1') {
+    try {
+      execFileSync('git', ['fetch', '--tags', '--force', '--depth=1'], { stdio: ['ignore', 'ignore', 'inherit'] })
+    } catch (error) {
+      // Keep builds working when Pages cannot fetch repository tags.
+      console.warn('Could not fetch dashboard version tags in Cloudflare Pages build:', error)
+    }
+  }
+
   try {
-    const exact = execFileSync('git', ['tag', '--points-at', 'HEAD', 'v[0-9]*', '--sort=-version:refname'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const exact = execFileSync('git', ['tag', '--points-at', 'HEAD', 'v[0-9]*', '--sort=-version:refname'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
       .split(/\r?\n/)[0]
       ?.trim()
     if (exact) return exact
-    const nearest = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    const nearest = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
     if (nearest) return nearest
-  } catch {
+  } catch (error) {
     // Fall back when no release tag exists in the checkout.
+    console.warn('Could not determine dashboard version from Git tags:', error)
   }
   return 'dev'
 }
