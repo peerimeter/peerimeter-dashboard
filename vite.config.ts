@@ -15,13 +15,18 @@ function dashboardCommit(): string {
   }
 }
 
-function fetchDashboardTags(): void {
+function fetchDashboardTags(): { wasShallow: boolean; tagCount: number } {
   const isShallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true'
   const fetchArguments = isShallow
     ? ['fetch', '--unshallow', '--tags', '--force']
     : ['fetch', '--tags', '--force']
 
-  execFileSync('git', fetchArguments, { stdio: ['ignore', 'ignore', 'inherit'] })
+  execFileSync('git', [...fetchArguments, 'origin'], { stdio: ['ignore', 'ignore', 'inherit'] })
+
+  const tags = execFileSync('git', ['tag', '--list', 'v[0-9]*'], { encoding: 'utf8' }).trim()
+  const tagCount = tags ? tags.split(/\r?\n/).length : 0
+
+  return { wasShallow: isShallow, tagCount }
 }
 
 function dashboardVersion(): string {
@@ -30,13 +35,30 @@ function dashboardVersion(): string {
     return configured
   }
 
-  if (process.env.CF_PAGES === '1') {
+  const isCloudflarePagesBuild = process.env.CF_PAGES !== undefined
+    || process.env.CF_PAGES_BRANCH !== undefined
+    || process.env.CF_PAGES_COMMIT_SHA !== undefined
+
+  if (isCloudflarePagesBuild) {
     try {
-      fetchDashboardTags()
+      const { wasShallow, tagCount } = fetchDashboardTags()
+      console.info('Cloudflare Pages dashboard version lookup:', {
+        cfPages: process.env.CF_PAGES ?? null,
+        branch: process.env.CF_PAGES_BRANCH ?? null,
+        commit: process.env.CF_PAGES_COMMIT_SHA ?? null,
+        shallowCheckout: wasShallow,
+        releaseTagCount: tagCount,
+      })
+      if (tagCount === 0) {
+        console.warn('No dashboard release tags are available after fetching from origin.')
+        return 'dev'
+      }
     } catch (error) {
       // Keep builds working when Pages cannot fetch repository tags.
       console.warn('Could not fetch dashboard version tags in Cloudflare Pages build:', error)
     }
+  } else {
+    console.info('CF_PAGES is unset; skipping the Cloudflare dashboard tag fetch.')
   }
 
   try {
