@@ -92,6 +92,52 @@ describe('ServiceAPI', () => {
     expect(fetcher.mock.calls[0][0]).toBe('https://service.example.com/api/v1/networks/mesh%20one/peers')
   })
 
+  it('loads the service release catalog and creates version-pinned peer jobs', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ version: 1, latest_tag: 'v1.2.0', fetched_at: '2026-12-01T00:00:00Z', stale: false, available: true, releases: [
+        { tag: 'v1.2.0', published_at: '2026-12-01T00:00:00Z', assets: [{ os: 'linux', arch: 'amd64', name: 'agent', sha256: `sha256:${'a'.repeat(64)}` }] },
+      ] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ version: 1, jobs: [
+        { id: 'opaque-job', version: 1, network_id: 'mesh id', node_id: 'node-1', release_tag: 'v1.2.0', os: 'linux', arch: 'amd64', artifact_sha256: `sha256:${'a'.repeat(64)}`, requested_by: 'admin', state: 'queued', queued_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', expires_at: '2026-12-02T00:00:00Z' },
+      ] }), { status: 202 }))
+    vi.stubGlobal('fetch', fetcher)
+    const api = new ServiceAPI('https://service.example.com', 'key')
+    const catalog = await api.agentReleaseCatalog()
+    expect(catalog.latest_tag).toBe('v1.2.0')
+    const jobs = await api.createAgentUpdateJobs('mesh id', 'v1.2.0', ['node-1'])
+    expect(jobs[0].release_tag).toBe('v1.2.0')
+    expect(fetcher.mock.calls[0][0]).toBe('https://service.example.com/api/v1/agent-updates/releases')
+    expect(fetcher.mock.calls[1][0]).toBe('https://service.example.com/api/v1/networks/mesh%20id/agent-updates')
+    expect(fetcher.mock.calls[1][1]).toEqual(expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ version: 1, release_tag: 'v1.2.0', node_ids: ['node-1'] }),
+    }))
+  })
+
+  it('rejects malformed agent update contracts', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, latest_tag: 'latest', fetched_at: '2026-12-01T00:00:00Z', stale: false, available: true, releases: [] }), { status: 200 })))
+    await expect(new ServiceAPI('https://service.example.com', 'key').agentReleaseCatalog()).rejects.toThrow('Invalid agent release catalog response')
+  })
+
+  it('accepts an unavailable catalog without making peers eligible', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, latest_tag: '', stale: true, available: false, releases: [], error: 'GitHub release catalog is unavailable' }), { status: 200 })))
+    const catalog = await new ServiceAPI('https://service.example.com', 'key').agentReleaseCatalog()
+    expect(catalog.available).toBe(false)
+    expect(catalog.error).toContain('unavailable')
+  })
+
+  it('retries one failed job using its opaque job ID', async () => {
+    const job = {
+      version: 1, id: 'opaque-job', network_id: 'mesh', node_id: 'node-1', release_tag: 'v1.2.0',
+      os: 'linux', arch: 'amd64', artifact_sha256: `sha256:${'a'.repeat(64)}`, requested_by: 'admin',
+      state: 'queued', queued_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', expires_at: '2026-12-02T00:00:00Z',
+    }
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(job), { status: 202 }))
+    vi.stubGlobal('fetch', fetcher)
+    const retried = await new ServiceAPI('https://service.example.com', 'key').retryAgentUpdate('mesh', 'opaque-job')
+    expect(retried.id).toBe('opaque-job')
+    expect(fetcher).toHaveBeenCalledWith('https://service.example.com/api/v1/networks/mesh/agent-updates/opaque-job/retry', expect.objectContaining({ method: 'POST' }))
+  })
+
   it('requests endpoint audit events newest first with a before cursor', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, events: [], next_before: 40, until: 100, more: true }), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)

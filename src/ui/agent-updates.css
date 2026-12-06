@@ -1,0 +1,354 @@
+.peer-table th:first-child,
+.peer-table td:first-child {
+  width: 34px;
+  text-align: center;
+}
+
+.peer-table input[type='checkbox'] {
+  accent-color: #df58b0;
+  cursor: pointer;
+}
+
+.peer-table input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
+.agent-version {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+.agent-version-state,
+.agent-running-state,
+.agent-ineligible {
+  color: #817a8f;
+  font-size: 8px;
+}
+
+.agent-version-state.version-available {
+  color: #f0b467;
+}
+
+.agent-running-state {
+  color: #8bdcc2;
+  text-transform: capitalize;
+}
+
+.agent-ineligible {
+  max-width: 190px;
+  color: #90899a;
+}
+
+.peer-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.row-update-action {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #cf84c7;
+}
+
+.row-update-action:hover {
+  border-color: #55345c;
+  background: #211829;
+  color: #fff;
+}
+
+.agent-updates {
+  padding: 16px 17px 18px;
+  border-top: 1px solid #292436;
+}
+
+.agent-updates-heading,
+.update-controls,
+.update-confirm-header,
+.update-confirm-actions,
+.update-job-main {
+  display: flex;
+  align-items: center;
+}
+
+.agent-updates-heading {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agent-updates-heading h3,
+.update-jobs h4 {
+  margin: 0;
+  color: #eee8f3;
+  font-size: 12px;
+}
+
+.agent-updates-heading p,
+.update-target-note {
+  margin: 5px 0 0;
+  color: #827b8f;
+  font-size: 9px;
+}
+
+.update-controls {
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 13px;
+}
+
+.update-release-select {
+  display: grid;
+  gap: 5px;
+  color: #a7a0b1;
+  font-size: 9px;
+}
+
+.update-release-select select {
+  min-width: 245px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #332d41;
+  border-radius: 7px;
+  outline: 0;
+  background: #0c0a12;
+  color: #eee8f3;
+  font: inherit;
+  font-size: 10px;
+}
+
+.update-release-select select:focus-visible {
+  border-color: #9d47c5;
+  box-shadow: 0 0 0 3px #9d47c51c;
+}
+
+.update-selected-count {
+  margin-left: auto;
+  color: #9b94a6;
+  font-size: 9px;
+}
+
+.update-stale,
+.update-message {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+}
+
+.update-stale {
+  color: #e6ba77;
+}
+
+.update-message {
+  margin: 9px 0 0;
+  line-height: 1.5;
+}
+
+.update-error {
+  color: #ffa9b4;
+}
+
+.update-success {
+  color: #83e5bd;
+}
+
+.update-target-note {
+  line-height: 1.5;
+}
+
+.update-jobs {
+  margin-top: 14px;
+}
+
+.update-jobs h4 {
+  margin-bottom: 7px;
+  font-size: 10px;
+}
+
+.update-job-list {
+  display: grid;
+  gap: 6px;
+}
+
+.update-job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid #2d2738;
+  border-radius: 7px;
+  background: #0e0c14;
+}
+
+.update-job-main {
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+  color: #aaa3b3;
+  font-size: 9px;
+}
+
+.update-job-main b {
+  overflow: hidden;
+  color: #e7e1eb;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-job-times {
+  display: grid;
+  gap: 3px;
+}
+
+.update-job time {
+  color: #827b8f;
+  font-size: 8px;
+}
+
+.update-job-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #ffa9b4;
+  font-size: 9px;
+}
+
+.update-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #9ca1b0;
+  font-size: 8px;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.update-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9ca1b0;
+}
+
+.state-succeeded { color: #83e5bd; }
+.state-succeeded i { background: #53d9aa; }
+.state-failed, .state-rolled_back { color: #ffa9b4; }
+.state-failed i, .state-rolled_back i { background: #f0788f; }
+.state-expired { color: #e6ba77; }
+.state-expired i { background: #e6ba77; }
+.state-recovered { color: #b6a1e4; }
+.state-recovered i { background: #a889df; }
+.state-queued i, .state-waiting_for_agent i, .state-downloading i,
+.state-verifying i, .state-installing i, .state-restarting i {
+  background: #d675bf;
+  box-shadow: 0 0 7px #d675bf80;
+}
+
+.update-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #05040acc;
+  backdrop-filter: blur(8px);
+}
+
+.update-confirm {
+  width: min(100%, 450px);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  border: 1px solid #383044;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #17131f, #100e18);
+  box-shadow: 0 25px 90px #000b;
+}
+
+.update-confirm-header {
+  justify-content: space-between;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #292436;
+}
+
+.update-confirm-header h3 {
+  margin: 7px 0 0;
+  color: #f4eff8;
+  font-size: 17px;
+}
+
+.update-confirm-body {
+  display: grid;
+  gap: 9px;
+  padding: 16px 20px 19px;
+}
+
+.update-confirm-body p {
+  margin: 0;
+  color: #928b9f;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.update-confirm-body>strong {
+  color: #f1c0df;
+  font-family: 'DM Mono', monospace;
+  font-size: 15px;
+}
+
+.update-confirm-body>small {
+  color: #827b8f;
+  font-size: 9px;
+}
+
+.update-confirm-body ul {
+  display: grid;
+  gap: 5px;
+  max-height: 180px;
+  overflow: auto;
+  margin: 2px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.update-confirm-body li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 1px solid #2d2738;
+  border-radius: 6px;
+  color: #e4dfea;
+  font-size: 9px;
+}
+
+.update-confirm-body li span {
+  color: #8e879b;
+}
+
+.update-confirm-actions {
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid #292436;
+}
+
+@media (max-width: 680px) {
+  .agent-updates { padding: 13px 10px; }
+  .update-selected-count { margin-left: 0; }
+  .update-release-select { width: 100%; }
+  .update-release-select select { width: 100%; }
+  .update-job { grid-template-columns: 1fr auto; }
+  .update-job-main { grid-column: 1 / -1; }
+  .update-job-times { grid-column: 1; }
+  .update-job>.button { grid-column: 2; grid-row: 2; }
+}

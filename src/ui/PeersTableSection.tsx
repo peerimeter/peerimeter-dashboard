@@ -1,7 +1,10 @@
-import { ChevronRight, Cpu, Globe2, Plus, RefreshCw, Search } from 'lucide-react'
-import type { Network, Peer } from '../api'
+import { AlertTriangle, Check, ChevronRight, Cpu, Globe2, LoaderCircle, Plus, RefreshCw, Search, Upload, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { AgentReleaseCatalog, AgentUpdateJob, Network, Peer, ServiceAPI } from '../api'
+import { compareAgentVersions, isStableReleaseTag } from './agentVersion'
 import { formatDateTime } from './datetime'
 import { shortKey } from './format'
+import './agent-updates.css'
 
 export function WelcomeSection({ loading, failed, onRefresh, onCreateNetwork }: {
   loading: boolean
@@ -23,6 +26,7 @@ export function WelcomeSection({ loading, failed, onRefresh, onCreateNetwork }: 
 }
 
 type PeersTableSectionProps = {
+  api: ServiceAPI
   selected: Network
   peers: Peer[]
   peerNames: Record<string, string>
@@ -37,7 +41,8 @@ type PeersTableSectionProps = {
   onOpenPeer: (peer: Peer) => void
 }
 
-export function PeersTableSection({ selected, peers, peerNames, filteredPeers, peersLoading, peersLoadFailed, peerCountLabel, search, onSearch, onRefresh, onJoin, onOpenPeer }: PeersTableSectionProps) {
+export function PeersTableSection({ api, selected, peers, peerNames, filteredPeers, peersLoading, peersLoadFailed, peerCountLabel, search, onSearch, onRefresh, onJoin, onOpenPeer }: PeersTableSectionProps) {
+  const updates = useAgentUpdates(api, selected.id, peers)
   return <section className="content-card">
     <div className="card-heading">
       <div><h2>Peers <span className={peersLoading ? 'count-badge count-badge-loading' : 'count-badge'}>{peersLoading ? <span className="skeleton-bar skeleton-count-badge" aria-hidden="true" /> : peerCountLabel}</span></h2><p>Registered devices in {selected.name}</p></div>
@@ -55,19 +60,360 @@ export function PeersTableSection({ selected, peers, peerNames, filteredPeers, p
           : <>
             {peersLoading && <p className="small" role="status">Refreshing peers…</p>}
             {peersLoadFailed && <PeerLoadError onRefresh={onRefresh} />}
-            <PeerTable peers={filteredPeers} peerNames={peerNames} search={search} onOpenPeer={onOpenPeer} />
+            <PeerTable peers={filteredPeers} peerNames={peerNames} search={search} onOpenPeer={onOpenPeer}
+              latestTag={updates.catalog?.latest_tag} jobByNode={updates.jobByNode} selectedIDs={updates.selectedIDs}
+              canSelect={updates.canSelect} canUpdate={updates.canUpdate} isAlreadyOnTarget={updates.isAlreadyOnTarget}
+              updateReason={updates.updateReason} onTogglePeer={updates.togglePeer}
+              onUpdatePeer={updates.selectPeerForUpdate} />
           </>}
+    <AgentUpdatesControls updates={updates} peers={peers} peerNames={peerNames} selected={selected} />
   </section>
 }
 
 function PeerTableSkeleton() {
   return <div className="table-wrap peer-skeleton" role="status" aria-label="Loading peers">
-    <table className="peer-table" aria-hidden="true"><thead><tr><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
+    <table className="peer-table" aria-hidden="true"><thead><tr><th scope="col"><span className="sr-only">Select</span></th><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
       {[0, 1, 2, 3].map((row) => <tr key={row}>
-        <td><div className="peer-name"><span className="skeleton-avatar" /><span className="skeleton-copy"><span className="skeleton-bar skeleton-peer-title" /><span className="skeleton-bar skeleton-peer-subtitle" /></span></div></td>
+        <td /><td><div className="peer-name"><span className="skeleton-avatar" /><span className="skeleton-copy"><span className="skeleton-bar skeleton-peer-title" /><span className="skeleton-bar skeleton-peer-subtitle" /></span></div></td>
         <td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-endpoint" /></td><td><span className="skeleton-bar skeleton-port" /></td><td><span className="skeleton-bar skeleton-action" /></td>
       </tr>)}
     </tbody></table>
+  </div>
+}
+
+type AgentUpdatesState = ReturnType<typeof useAgentUpdates>
+
+function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
+  const [catalog, setCatalog] = useState<AgentReleaseCatalog | null>(null)
+  const [catalogError, setCatalogError] = useState('')
+  const [jobs, setJobs] = useState<AgentUpdateJob[]>([])
+  const [jobsLoaded, setJobsLoaded] = useState(false)
+  const [jobsError, setJobsError] = useState('')
+  const [selection, setSelection] = useState('latest')
+  const [selectedIDs, setSelectedIDs] = useState<string[]>([])
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [notice, setNotice] = useState('')
+  const networkGeneration = useRef(0)
+  const jobMutationGeneration = useRef(0)
+  const currentNetworkID = useRef(networkID)
+  const currentAPI = useRef(api)
+  currentNetworkID.current = networkID
+  currentAPI.current = api
+
+  async function refreshCatalog(signal?: AbortSignal) {
+    setCatalog(null)
+    setCatalogError('')
+    try {
+      const value = await api.agentReleaseCatalog(signal)
+      if (signal?.aborted) return
+      if (!value.available) {
+        setCatalog(value)
+        setCatalogError(value.error || 'The service release catalog is unavailable')
+        return
+      }
+      if (!isStableReleaseTag(value.latest_tag) || value.releases.length > 10 || !value.releases.every((release) => isStableReleaseTag(release.tag))) {
+        throw new Error('The service returned an invalid release catalog')
+      }
+      setCatalog(value)
+    } catch (cause) {
+      if (!signal?.aborted) setCatalogError(cause instanceof Error ? cause.message : 'The release catalog is unavailable')
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void refreshCatalog(controller.signal)
+    return () => controller.abort()
+  }, [api])
+
+  useEffect(() => {
+    const requestGeneration = ++networkGeneration.current
+    let active = true
+    let timeout: number | undefined
+    const loadJobs = async () => {
+      const observedMutationGeneration = jobMutationGeneration.current
+      try {
+        const nextJobs = await api.agentUpdateJobs(networkID)
+        if (active && networkGeneration.current === requestGeneration && jobMutationGeneration.current === observedMutationGeneration) {
+          setJobs(nextJobs)
+          setJobsLoaded(true)
+          setJobsError('')
+        }
+      } catch (cause) {
+        if (active && networkGeneration.current === requestGeneration) setJobsError(cause instanceof Error ? cause.message : 'Could not load update jobs')
+      }
+      if (active && networkGeneration.current === requestGeneration) timeout = window.setTimeout(() => void loadJobs(), 5_000)
+    }
+    setJobs([])
+    setJobsLoaded(false)
+    setSelectedIDs([])
+    setJobsError('')
+    setBusy(false)
+    setConfirming(false)
+    setActionError('')
+    setNotice('')
+    if (networkID) void loadJobs()
+    return () => { active = false; if (timeout !== undefined) window.clearTimeout(timeout) }
+  }, [api, networkID])
+
+  const jobByNode = useMemo(() => {
+    const index = new Map<string, AgentUpdateJob>()
+    for (const job of jobs) {
+      const current = index.get(job.node_id)
+      if (!current || Date.parse(job.updated_at) > Date.parse(current.updated_at)) index.set(job.node_id, job)
+    }
+    return index
+  }, [jobs])
+
+  const selectedRelease = catalog?.releases.find((release) => release.tag === (selection === 'latest' ? catalog.latest_tag : selection))
+  const targetTag = selection === 'latest' ? catalog?.latest_tag : selection
+  function updateBlocker(peer: Peer): string {
+    if (!catalog?.available) return 'The service release catalog is unavailable.'
+    if (!jobsLoaded) return 'Current update jobs could not be verified.'
+    if (peer.managed !== true) return 'This peer is not confirmed as a managed agent.'
+    if (peer.agent_update_supported !== true) return 'This agent does not report support for remote updates.'
+    const os = peer.os?.toLowerCase()
+    if (os === 'android') return 'Android remote updates are not supported.'
+    if (os !== 'linux' && os !== 'darwin' && os !== 'windows') return 'The peer operating system is unknown or unsupported.'
+    const arch = peer.arch?.toLowerCase()
+    if (arch !== 'amd64' && arch !== 'arm64') return 'The peer architecture is unknown or unsupported.'
+    const asset = selectedRelease?.assets.find((item) => item.os === os && item.arch === arch)
+    if (!asset || !/^sha256:[a-f0-9]{64}$/.test(asset.sha256)) return 'No verified release artifact is available for this platform.'
+    const job = jobByNode.get(peer.node_id)
+    if (job && isActiveUpdate(job.state)) return `An update is already ${job.state.replaceAll('_', ' ')}.`
+    return ''
+  }
+  function isAlreadyOnTarget(peer: Peer): boolean {
+    return Boolean(peer.agent_cli_version && targetTag && compareAgentVersions(peer.agent_cli_version, targetTag) === 0)
+  }
+  function updateReason(peer: Peer): string {
+    const blocker = updateBlocker(peer)
+    if (blocker) return blocker
+    return isAlreadyOnTarget(peer) ? `Already running ${targetTag}.` : ''
+  }
+  function canSelect(peer: Peer): boolean { return Boolean(catalog?.available && selectedRelease && !updateBlocker(peer)) }
+  function canUpdate(peer: Peer): boolean { return canSelect(peer) && !isAlreadyOnTarget(peer) }
+  useEffect(() => {
+    setSelectedIDs((current) => current.filter((nodeID) => {
+      const peer = peers.find((item) => item.node_id === nodeID)
+      return peer !== undefined && canSelect(peer)
+    }))
+  }, [jobs, jobsLoaded, peers, catalog, selection])
+  function togglePeer(nodeID: string) {
+    setSelectedIDs((current) => current.includes(nodeID) ? current.filter((id) => id !== nodeID) : [...current, nodeID])
+  }
+  function selectPeerForUpdate(nodeID: string) {
+    setSelectedIDs([nodeID])
+    setConfirming(true)
+  }
+  function changeRelease(value: string) {
+    setSelection(value)
+    setSelectedIDs([])
+  }
+  async function submitUpdate() {
+    const tag = selection === 'latest' ? catalog?.latest_tag : selection
+    const updateIDs = selectedIDs.filter((id) => {
+      const peer = peers.find((item) => item.node_id === id)
+      return peer && canUpdate(peer)
+    })
+    if (!tag || updateIDs.length === 0 || !selectedIDs.every((id) => {
+      const peer = peers.find((item) => item.node_id === id)
+      return peer && canSelect(peer)
+    })) return
+    const actionGeneration = networkGeneration.current
+    const actionNetworkID = networkID
+    const actionAPI = api
+    const isCurrentAction = () => networkGeneration.current === actionGeneration && currentNetworkID.current === actionNetworkID && currentAPI.current === actionAPI
+    jobMutationGeneration.current++
+    setBusy(true)
+    setActionError('')
+    setNotice('')
+    try {
+      const created = await api.createAgentUpdateJobs(networkID, tag, updateIDs)
+      if (!isCurrentAction()) return
+      jobMutationGeneration.current++
+      setJobs((current) => [...created, ...current.filter((job) => !created.some((newJob) => newJob.id === job.id))])
+      setNotice(`Queued ${created.length} update${created.length === 1 ? '' : 's'} for ${tag}.`)
+      setSelectedIDs([])
+      setConfirming(false)
+    } catch (cause) {
+      if (isCurrentAction()) setActionError(cause instanceof Error ? cause.message : 'Could not queue agent updates')
+    } finally { if (isCurrentAction()) setBusy(false) }
+  }
+  async function retryJob(jobID: string) {
+    const actionGeneration = networkGeneration.current
+    const actionNetworkID = networkID
+    const actionAPI = api
+    const isCurrentAction = () => networkGeneration.current === actionGeneration && currentNetworkID.current === actionNetworkID && currentAPI.current === actionAPI
+    jobMutationGeneration.current++
+    setBusy(true)
+    setActionError('')
+    try {
+      const retried = await api.retryAgentUpdate(networkID, jobID)
+      if (!isCurrentAction()) return
+      jobMutationGeneration.current++
+      setJobs((current) => [retried, ...current.filter((job) => job.id !== retried.id)])
+      setNotice(`Retry queued for ${retried.release_tag}.`)
+    } catch (cause) {
+      if (isCurrentAction()) setActionError(cause instanceof Error ? cause.message : 'Could not retry the update')
+    } finally { if (isCurrentAction()) setBusy(false) }
+  }
+  async function retryFailedJobs() {
+    const retryable = jobs.filter((job) => jobByNode.get(job.node_id)?.id === job.id && (job.state === 'failed' || job.state === 'expired'))
+    if (retryable.length === 0) return
+    const actionGeneration = networkGeneration.current
+    const actionNetworkID = networkID
+    const actionAPI = api
+    const isCurrentAction = () => networkGeneration.current === actionGeneration && currentNetworkID.current === actionNetworkID && currentAPI.current === actionAPI
+    jobMutationGeneration.current++
+    setBusy(true)
+    setActionError('')
+    setNotice('')
+    const retried: AgentUpdateJob[] = []
+    let failed = 0
+    for (let offset = 0; offset < retryable.length; offset += 4) {
+      if (!isCurrentAction()) break
+      const batch = await Promise.all(retryable.slice(offset, offset + 4).map(async (job) => {
+        try { return await api.retryAgentUpdate(networkID, job.id) }
+        catch { failed++; return null }
+      }))
+      retried.push(...batch.filter((job): job is AgentUpdateJob => job !== null))
+    }
+    if (!isCurrentAction()) return
+    if (retried.length > 0) {
+      jobMutationGeneration.current++
+      setJobs((current) => [...retried, ...current.filter((job) => !retried.some((retry) => retry.id === job.id))])
+      setNotice(`Retried ${retried.length} failed or expired update${retried.length === 1 ? '' : 's'}.`)
+    }
+    if (failed > 0) setActionError(`${failed} failed or expired update${failed === 1 ? '' : 's'} could not be retried.`)
+    if (isCurrentAction()) setBusy(false)
+  }
+  return {
+    catalog, catalogError, jobs, jobsError, jobsLoaded, selection, selectedIDs, confirming, setConfirming, busy,
+    actionError, notice, jobByNode, canSelect, canUpdate, isAlreadyOnTarget, updateReason, togglePeer, selectPeerForUpdate,
+    changeRelease, submitUpdate, retryJob, retryFailedJobs, refreshCatalog,
+  }
+}
+
+function isActiveUpdate(status?: AgentUpdateJob['state']): boolean {
+  return status !== undefined && ['queued', 'waiting_for_agent', 'downloading', 'verifying', 'installing', 'restarting'].includes(status)
+}
+
+function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates: AgentUpdatesState; peers: Peer[]; peerNames: Record<string, string>; selected: Network }) {
+  const confirmationRef = useRef<HTMLElement | null>(null)
+  const busyRef = useRef(updates.busy)
+  busyRef.current = updates.busy
+  const release = updates.selection === 'latest'
+    ? updates.catalog?.releases.find((item) => item.tag === updates.catalog?.latest_tag)
+    : updates.catalog?.releases.find((item) => item.tag === updates.selection)
+  const selectedPeers = peers.filter((peer) => updates.selectedIDs.includes(peer.node_id))
+  const targetPeers = selectedPeers.filter(updates.canUpdate)
+  const skippedPeers = selectedPeers.filter(updates.isAlreadyOnTarget)
+  const targetTag = updates.selection === 'latest' ? updates.catalog?.latest_tag : updates.selection
+
+  useEffect(() => {
+    if (!updates.confirming) return
+    const dialog = confirmationRef.current
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (!dialog) return
+    const activeDialog = dialog
+
+    const focusableElements = () => [...activeDialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    )]
+    focusableElements()[0]?.focus()
+    function trapDialogFocus(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !busyRef.current) {
+        updates.setConfirming(false)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusable = focusableElements()
+      if (focusable.length === 0) {
+        event.preventDefault()
+        activeDialog.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    activeDialog.addEventListener('keydown', trapDialogFocus)
+    return () => {
+      activeDialog.removeEventListener('keydown', trapDialogFocus)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [updates.confirming, updates.setConfirming])
+  return <div className="agent-updates">
+    <div className="agent-updates-heading"><div><h3>Agent updates</h3><p>Update managed desktop agents to a verified stable release.</p></div>
+      {updates.catalog?.stale && <span className="update-stale"><AlertTriangle size={13} /> Release data is stale</span>}
+    </div>
+    {updates.catalogError && <p className="update-message update-error" role="alert">Release catalog unavailable: {updates.catalogError} <button className="button secondary compact" onClick={() => void updates.refreshCatalog()}>Retry</button></p>}
+    {updates.catalog?.available && <div className="update-controls">
+      <label className="update-release-select">Target release
+        <select value={updates.selection} onChange={(event) => updates.changeRelease(event.target.value)}>
+          <option value="latest">Latest — {updates.catalog.latest_tag}</option>
+          {updates.catalog.releases.map((item) => <option key={item.tag} value={item.tag}>{item.tag} · {formatDateTime(new Date(item.published_at))}</option>)}
+        </select>
+      </label>
+      <span className="update-selected-count">{targetPeers.length} update target{targetPeers.length === 1 ? '' : 's'}{skippedPeers.length ? ` · ${skippedPeers.length} already on target` : ''}</span>
+      <button className="button primary compact" disabled={updates.busy || !targetPeers.length || !selectedPeers.every((peer) => updates.canSelect(peer))} onClick={() => updates.setConfirming(true)}>
+        <Upload size={14} /> Update selected
+      </button>
+      {updates.selectedIDs.length > 0 && <button className="button secondary compact" onClick={() => updates.changeRelease(updates.selection)}>Clear selection</button>}
+    </div>}
+    {updates.catalog?.available && <p className="update-target-note">Update availability compares each installed version with latest stable ({updates.catalog.latest_tag}); this selection sets the requested target.</p>}
+    {updates.actionError && <p className="update-message update-error" role="alert">{updates.actionError}</p>}
+    {updates.notice && <p className="update-message update-success" role="status"><Check size={14} />{updates.notice}</p>}
+    {updates.jobsError && <p className="update-message update-error" role="status">Could not refresh update jobs: {updates.jobsError}</p>}
+    <AgentUpdateJobs jobs={updates.jobs} peers={peers} peerNames={peerNames} jobByNode={updates.jobByNode} busy={updates.busy} onRetry={updates.retryJob} onRetryFailed={updates.retryFailedJobs} />
+    {updates.confirming && <div className="update-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !updates.busy) updates.setConfirming(false) }}>
+      <section ref={confirmationRef} className="update-confirm" role="dialog" aria-modal="true" aria-labelledby="update-confirm-title" tabIndex={-1}>
+        <div className="update-confirm-header"><div><span className="eyebrow">CONFIRM AGENT UPDATE</span><h3 id="update-confirm-title">Update {targetPeers.length} peer{targetPeers.length === 1 ? '' : 's'}?</h3></div>
+          <button className="icon-button" aria-label="Close confirmation" disabled={updates.busy} onClick={() => updates.setConfirming(false)}><X size={16} /></button></div>
+        <div className="update-confirm-body"><p>Each selected managed agent will install the exact stable release below. The release tag is pinned when jobs are created.</p>
+          <strong>{targetTag ?? 'Release unavailable'}</strong>
+          {release && <small>Published {formatDateTime(new Date(release.published_at))}</small>}
+          <ul>{targetPeers.map((peer) => <li key={peer.node_id}>{peer.name || peer.node_id} <span>{peer.os}/{peer.arch}</span></li>)}</ul>
+          {skippedPeers.length > 0 && <p className="update-message" role="status">Already on {targetTag}; skipped: {skippedPeers.map((peer) => peer.name || peer.node_id).join(', ')}.</p>}
+          <div className="update-confirm-actions"><button className="button secondary" disabled={updates.busy} onClick={() => updates.setConfirming(false)}>Cancel</button>
+            <button className="button primary" disabled={updates.busy || !targetPeers.length || !selectedPeers.every((peer) => updates.canSelect(peer))} onClick={() => void updates.submitUpdate()}>
+              {updates.busy ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}{updates.busy ? 'Queueing…' : 'Confirm update'}
+            </button></div>
+        </div>
+      </section>
+    </div>}
+    {selected && <span className="sr-only">Update jobs for {selected.name}</span>}
+  </div>
+}
+
+function AgentUpdateJobs({ jobs, peers, peerNames, jobByNode, busy, onRetry, onRetryFailed }: { jobs: AgentUpdateJob[]; peers: Peer[]; peerNames: Record<string, string>; jobByNode: Map<string, AgentUpdateJob>; busy: boolean; onRetry: (id: string) => void; onRetryFailed: () => void }) {
+  if (jobs.length === 0) return null
+  const sortedJobs = [...jobs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
+  const isRetryable = (job: AgentUpdateJob) => jobByNode.get(job.node_id)?.id === job.id && (job.state === 'failed' || job.state === 'expired')
+  const retryableCount = jobs.filter(isRetryable).length
+  return <div className="update-jobs">
+    <div className="update-jobs-heading"><h4>Recent update jobs</h4>{retryableCount > 0 && <button className="button secondary compact" disabled={busy} onClick={onRetryFailed}>Retry failed/expired ({retryableCount})</button>}</div>
+    <div className="update-job-list">
+      {sortedJobs.map((job) => {
+        const peer = peers.find((item) => item.node_id === job.node_id)
+        const name = peerNames[job.node_id] || peer?.name || job.node_id
+        return <article className="update-job" key={job.id}>
+          <div className="update-job-main"><span className={`update-state state-${job.state}`}><i />{job.state.replaceAll('_', ' ')}</span><b>{name}</b><span>{job.release_tag}</span></div>
+          <span className="update-job-times"><time dateTime={job.queued_at}>Queued {formatDateTime(new Date(job.queued_at))}</time><time dateTime={job.updated_at}>Updated {formatDateTime(new Date(job.updated_at))}</time></span>
+          {job.safe_error && <p className="update-job-error">{job.safe_error}</p>}
+          {isRetryable(job) && <button className="button secondary compact" disabled={busy} onClick={() => onRetry(job.id)}>Retry</button>}
+        </article>
+      })}
+    </div>
   </div>
 }
 
@@ -107,16 +453,34 @@ function LastActive({ value }: { value?: string }) {
   return <time dateTime={lastActive.dateTime} title={lastActive.title}>{lastActive.label}</time>
 }
 
-function PeerTable({ peers, peerNames, search, onOpenPeer }: {
+function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode, selectedIDs, canSelect, canUpdate, isAlreadyOnTarget, updateReason, onTogglePeer, onUpdatePeer }: {
   peers: Peer[]
   peerNames: Record<string, string>
   search: string
   onOpenPeer: (peer: Peer) => void
+  latestTag?: string
+  jobByNode: Map<string, AgentUpdateJob>
+  selectedIDs: string[]
+  canSelect: (peer: Peer) => boolean
+  canUpdate: (peer: Peer) => boolean
+  isAlreadyOnTarget: (peer: Peer) => boolean
+  updateReason: (peer: Peer) => string
+  onTogglePeer: (nodeID: string) => void
+  onUpdatePeer: (nodeID: string) => void
 }) {
   return <div className="table-wrap">
-    <table className="peer-table"><thead><tr><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
+    <table className="peer-table"><thead><tr><th scope="col"><span className="sr-only">Select for update</span></th><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
       {peers.map((peer) => {
         const displayName = peerNames[peer.node_id] || peer.node_id
+        const installedVersion = peer.agent_cli_version
+        const installedVersionValid = installedVersion !== undefined && compareAgentVersions(installedVersion, installedVersion) !== null
+        const versionComparison = installedVersionValid && latestTag ? compareAgentVersions(installedVersion, latestTag) : null
+        const versionState = !installedVersionValid ? 'Unknown' : !latestTag ? 'Comparison unavailable' : versionComparison === null ? 'Unknown' : versionComparison < 0 ? 'Update available' : versionComparison === 0 ? 'Current' : 'Ahead'
+        const activeJob = jobByNode.get(peer.node_id)
+        const eligible = canUpdate(peer)
+        const selectable = canSelect(peer)
+        const alreadyOnTarget = isAlreadyOnTarget(peer)
+        const reason = updateReason(peer)
         return <tr
           key={peer.node_id}
           tabIndex={0}
@@ -129,12 +493,13 @@ function PeerTable({ peers, peerNames, search, onOpenPeer }: {
             onOpenPeer(peer)
           }}
         >
+        <td><input aria-label={`Select ${displayName} for agent update`} type="checkbox" checked={selectedIDs.includes(peer.node_id)} disabled={!selectable} title={reason || `Update ${displayName}`} onClick={(event) => event.stopPropagation()} onChange={() => onTogglePeer(peer.node_id)} /></td>
         <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{displayName}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
-        <td>{peer.agent_cli_version ?? '—'}</td>
+        <td><span className="agent-version"><code>{installedVersionValid ? installedVersion : 'Unknown'}</code><small className={`agent-version-state ${versionState === 'Update available' ? 'version-available' : ''}`} title={!installedVersionValid ? 'The reported agent version is missing or invalid.' : undefined}>{versionState}</small>{alreadyOnTarget && <small className="agent-running-state">Already on selected release</small>}{activeJob && isActiveUpdate(activeJob.state) && <small className="agent-running-state">{activeJob.state.replaceAll('_', ' ')}</small>}{!eligible && !alreadyOnTarget && !isActiveUpdate(activeJob?.state) && <small className="agent-ineligible" title={reason}>{peer.managed === true ? reason : 'Not a managed agent'}</small>}</span></td>
         <td><LastActive value={peer.last_active} /></td>
         <td><code>{peer.tunnel_address ?? '—'}</code></td>
         <td><span className="endpoint"><i />{peer.public_endpoint || peer.local_addresses?.[0] || 'No address'}</span></td>
-        <td>{peer.listen_port ?? '—'}</td><td><button type="button" className="row-action" aria-label={`Edit ${displayName}`} onClick={(event) => { event.stopPropagation(); onOpenPeer(peer) }}><ChevronRight size={16} /></button></td>
+        <td>{peer.listen_port ?? '—'}</td><td><span className="peer-row-actions">{eligible && <button type="button" className="row-update-action" aria-label={`Update ${displayName}`} title={`Update ${displayName}`} onClick={(event) => { event.stopPropagation(); onUpdatePeer(peer.node_id) }}><Upload size={14} /></button>}<button type="button" className="row-action" aria-label={`Edit ${displayName}`} onClick={(event) => { event.stopPropagation(); onOpenPeer(peer) }}><ChevronRight size={16} /></button></span></td>
       </tr>})}
     </tbody></table>
     {peers.length === 0 && <div className="no-results">No peers match “{search}”.</div>}
