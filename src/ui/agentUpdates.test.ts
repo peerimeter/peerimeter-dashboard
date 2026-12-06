@@ -39,9 +39,11 @@ describe('mergeAgentUpdateJobs', () => {
     const failed = job('old', 'failed', '2026-01-01T00:04:00Z', 'node-shared')
     const newerSucceeded = job('new', 'succeeded', '2026-01-01T00:05:00Z', 'node-shared')
     const latestByNode = new Map([[newerSucceeded.node_id, newerSucceeded]])
+    const sameJobNowQueued = job('same', 'queued', '2026-01-01T00:05:00Z')
 
     expect(isRetryableCurrentJob(failed, latestByNode)).toBe(false)
     expect(isRetryableCurrentJob(newerSucceeded, latestByNode)).toBe(false)
+    expect(isRetryableCurrentJob(job('same', 'failed', '2026-01-01T00:04:00Z'), new Map([[sameJobNowQueued.node_id, sameJobNowQueued]]))).toBe(false)
     expect(isRetryableCurrentJob(job('current', 'expired', '2026-01-01T00:04:00Z'), new Map([['node-current', job('current', 'expired', '2026-01-01T00:04:00Z')]]))).toBe(true)
   })
 

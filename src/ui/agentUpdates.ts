@@ -17,7 +17,8 @@ export function reconcileAgentUpdateJobs(current: AgentUpdateJob[], snapshot: Ag
 }
 
 export function isRetryableCurrentJob(job: AgentUpdateJob, latestByNode: Map<string, AgentUpdateJob>): boolean {
-  return latestByNode.get(job.node_id)?.id === job.id && (job.state === 'failed' || job.state === 'expired')
+  const currentJob = latestByNode.get(job.node_id)
+  return currentJob?.id === job.id && (currentJob.state === 'failed' || currentJob.state === 'expired')
 }
 
 export function isAgentUpdateTargetSatisfied(installedVersion: string | undefined, targetTag: string | undefined, latestJob: AgentUpdateJob | undefined, awaitingPeerRefresh: boolean): boolean {
