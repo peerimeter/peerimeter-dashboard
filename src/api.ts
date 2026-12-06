@@ -13,10 +13,40 @@ export type Peer = {
   public_endpoint?: string
   agent_cli_version?: string
   os?: string
+  arch?: string
+  wireguard_engine?: string
+  wireguard_backend?: string
+  stun_socket?: string
+  termux_app_version?: string
   mtu?: number
   keepalive?: number
   ipv6?: PeerIPv6Status
   hosts_file_managed?: boolean
+  managed?: boolean
+  agent_update_supported?: boolean
+  auth_type?: 'enrollment_token' | 'cli_credential'
+}
+export type AgentReleaseAsset = { os: string; arch: string; name: string; sha256: string }
+export type AgentRelease = { tag: string; published_at: string; assets: AgentReleaseAsset[] }
+export type AgentReleaseCatalog = { version: 1; latest_tag: string; fetched_at?: string; stale: boolean; available: boolean; releases: AgentRelease[]; error?: string }
+export type AgentUpdateState = 'queued' | 'waiting_for_agent' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'succeeded' | 'failed' | 'expired' | 'rolled_back' | 'recovered'
+export type AgentUpdateJob = {
+  id: string
+  version: 1
+  network_id: string
+  node_id: string
+  release_tag: string
+  os: string
+  arch: string
+  artifact_sha256: string
+  requested_by: string
+  state: AgentUpdateState
+  queued_at: string
+  updated_at: string
+  expires_at: string
+  claimed_at?: string
+  safe_error?: string
+  result_version?: string
 }
 export type ServiceVersion = { version: string }
 export type PathHealth = {
@@ -193,6 +223,42 @@ export class ServiceAPI {
     )
     return Object.values(result.peers ?? {}).sort((a, b) => a.node_id.localeCompare(b.node_id))
   }
+  async agentReleaseCatalog(signal?: AbortSignal): Promise<AgentReleaseCatalog> {
+    const result = await this.requestJSON<unknown>('/api/v1/agent-updates/releases', { signal })
+    if (!isRecord(result) || result.version !== 1 || typeof result.latest_tag !== 'string' || typeof result.stale !== 'boolean' || typeof result.available !== 'boolean' ||
+      (result.fetched_at !== undefined && result.fetched_at !== '' && !isTimestamp(result.fetched_at)) ||
+      (result.available && !isTimestamp(result.fetched_at)) || (result.error !== undefined && typeof result.error !== 'string') ||
+      !Array.isArray(result.releases) || result.releases.length > 10 || !result.releases.every(isAgentRelease) ||
+      (result.available && (!isStableAgentReleaseTag(result.latest_tag) || !result.releases.some((release) => release.tag === result.latest_tag)))) {
+      throw new Error('Invalid agent release catalog response')
+    }
+    return {
+      version: 1, latest_tag: result.latest_tag, fetched_at: result.fetched_at || undefined, stale: result.stale,
+      available: result.available, releases: result.releases,
+      ...(result.error ? { error: result.error } : {}),
+    }
+  }
+  async agentUpdateJobs(networkID: string, signal?: AbortSignal): Promise<AgentUpdateJob[]> {
+    const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates`, { signal })
+    if (!isRecord(result) || result.version !== 1 || !Array.isArray(result.jobs) || !result.jobs.every(isAgentUpdateJob)) {
+      throw new Error('Invalid agent update jobs response')
+    }
+    return result.jobs
+  }
+  async createAgentUpdateJobs(networkID: string, releaseTag: string, nodeIDs: string[]): Promise<AgentUpdateJob[]> {
+    const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates`, {
+      method: 'POST', body: JSON.stringify({ version: 1, release_tag: releaseTag, node_ids: nodeIDs }),
+    })
+    if (!isRecord(result) || result.version !== 1 || !Array.isArray(result.jobs) || !result.jobs.every(isAgentUpdateJob)) {
+      throw new Error('Invalid agent update jobs response')
+    }
+    return result.jobs
+  }
+  async retryAgentUpdate(networkID: string, jobID: string): Promise<AgentUpdateJob> {
+    const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates/${encodeURIComponent(jobID)}/retry`, { method: 'POST' })
+    if (!isAgentUpdateJob(result)) throw new Error('Invalid agent update job response')
+    return result
+  }
   async peerHealth(networkID: string, signal: AbortSignal): Promise<PeerHealthSnapshot> {
     const value = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/peer-health`, { signal })
     if (!isRecord(value) || value.version !== 1 || !isTimestamp(value.server_time) ||
@@ -262,6 +328,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isTimestamp(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
+const agentUpdateStates: AgentUpdateState[] = ['queued', 'waiting_for_agent', 'downloading', 'verifying', 'installing', 'restarting', 'succeeded', 'failed', 'expired', 'rolled_back', 'recovered']
+
+function isStableAgentReleaseTag(value: unknown): value is string {
+  return typeof value === 'string' && /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)
+}
+
+function isAgentRelease(value: unknown): value is AgentRelease {
+  return isRecord(value) && typeof value.tag === 'string' && isTimestamp(value.published_at) &&
+    Array.isArray(value.assets) && value.assets.every((asset) => isRecord(asset) && typeof asset.os === 'string' &&
+      typeof asset.arch === 'string' && typeof asset.name === 'string' && typeof asset.sha256 === 'string' && /^sha256:[a-f0-9]{64}$/.test(asset.sha256))
+}
+
+function isAgentUpdateJob(value: unknown): value is AgentUpdateJob {
+  return isRecord(value) && typeof value.id === 'string' && value.version === 1 && typeof value.network_id === 'string' &&
+    typeof value.node_id === 'string' && typeof value.release_tag === 'string' && typeof value.os === 'string' && typeof value.arch === 'string' &&
+    typeof value.artifact_sha256 === 'string' && /^sha256:[a-f0-9]{64}$/.test(value.artifact_sha256) && typeof value.requested_by === 'string' &&
+    agentUpdateStates.includes(value.state as AgentUpdateState) && isTimestamp(value.queued_at) && isTimestamp(value.updated_at) && isTimestamp(value.expires_at) &&
+    (value.claimed_at === undefined || isTimestamp(value.claimed_at)) &&
+    (value.safe_error === undefined || typeof value.safe_error === 'string')
 }
 
 function isPeerHealthReport(value: unknown): value is PeerHealthReport {

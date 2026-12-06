@@ -66,7 +66,7 @@ export function App() {
           <Stat icon={<Activity size={17} />} label="Network status" value="Active" hint="Service API reachable" active />
         </section>
         {!peersLoading && !peersLoadFailed && <PeerHealthGraph key={selected.id} api={api} networkID={selected.id} peers={peers} names={peerNames} />}
-        <PeersTableSection selected={selected} peers={peers} peerNames={peerNames} filteredPeers={filteredPeers} peersLoading={peersLoading} peersLoadFailed={peersLoadFailed} peerCountLabel={peerCountLabel} search={search} onSearch={setSearch} onRefresh={() => void refresh()} onJoin={() => void showJoin()} onOpenPeer={(peer) => void openPeer(peer)} />
+        <PeersTableSection api={api} selected={selected} peers={peers} peerNames={peerNames} filteredPeers={filteredPeers} peersLoading={peersLoading} peersLoadFailed={peersLoadFailed} peerCountLabel={peerCountLabel} search={search} onSearch={setSearch} onRefresh={() => void refresh()} onJoin={() => void showJoin()} onOpenPeer={(peer) => void openPeer(peer)} />
         <footer className="page-footer">
           <span><Shield size={13} /> Direct WireGuard mesh · No relay</span>
           <span>Peerimeter Service <ServiceVersionText version={serviceVersion} loading={serviceVersionLoading} /></span>
