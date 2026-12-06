@@ -8,6 +8,8 @@ import { shortKey } from './format'
 import { isPeerOnline } from './peerStatus'
 import './agent-updates.css'
 
+const PEER_REFRESH_INTERVAL_MS = 60_000
+
 export function WelcomeSection({ loading, failed, onRefresh, onCreateNetwork }: {
   loading: boolean
   failed: boolean
@@ -44,6 +46,14 @@ type PeersTableSectionProps = {
 }
 
 export function PeersTableSection({ api, selected, peers, peerNames, filteredPeers, peersLoading, peersLoadFailed, peerCountLabel, search, onSearch, onRefresh, onJoin, onOpenPeer }: PeersTableSectionProps) {
+  const onRefreshRef = useRef(onRefresh)
+  onRefreshRef.current = onRefresh
+
+  useEffect(() => {
+    const refreshTimer = window.setInterval(() => onRefreshRef.current(), PEER_REFRESH_INTERVAL_MS)
+    return () => window.clearInterval(refreshTimer)
+  }, [selected.id])
+
   const updates = useAgentUpdates(api, selected.id, peers, onRefresh)
   return <section className="content-card">
     <div className="card-heading">

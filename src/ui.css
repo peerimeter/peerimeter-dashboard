@@ -82,10 +82,10 @@ td{font-size:12px}
   .peer-table{table-layout:fixed}
   .peer-table th:nth-child(3),.peer-table td:nth-child(3),
   .peer-table th:nth-child(6),.peer-table td:nth-child(6){display:none}
-  .peer-table th:nth-child(2){width:30%}
+  .peer-table th:nth-child(2){width:29%}
   .peer-table th:nth-child(4){width:22%}
-  .peer-table th:nth-child(5){width:22%}
-  .peer-table th:nth-child(7){width:14%}
+  .peer-table th:nth-child(5){width:21%}
+  .peer-table th:nth-child(7){width:16%}
   .peer-table th:nth-child(8){width:12%}
   .peer-table th:first-child,.peer-table td:first-child{width:28px}
   .peer-table th,.peer-table td{padding-right:4px;padding-left:4px}
@@ -93,6 +93,7 @@ td{font-size:12px}
   .peer-table .peer-name>span:last-child{min-width:0}
   .peer-table .peer-name b{max-width:100%;font-size:11px}
   .peer-table .peer-name small{display:none}
+  .peer-table .peer-status{gap:4px;font-size:10px}
   .peer-table td:nth-child(4){font-size:10px;white-space:normal}
   .peer-table td:nth-child(5) code{font-size:10px;overflow-wrap:anywhere}
   .peer-table .row-action{width:26px;height:30px}
