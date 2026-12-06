@@ -5,6 +5,7 @@ import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isRetryabl
 import { compareAgentVersions, isStableReleaseTag } from './agentVersion'
 import { formatDateTime } from './datetime'
 import { shortKey } from './format'
+import { isPeerOnline } from './peerStatus'
 import './agent-updates.css'
 
 export function WelcomeSection({ loading, failed, onRefresh, onCreateNetwork }: {
@@ -73,10 +74,10 @@ export function PeersTableSection({ api, selected, peers, peerNames, filteredPee
 
 function PeerTableSkeleton() {
   return <div className="table-wrap peer-skeleton" role="status" aria-label="Loading peers">
-    <table className="peer-table" aria-hidden="true"><thead><tr><th scope="col"><span className="sr-only">Select</span></th><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
+    <table className="peer-table" aria-hidden="true"><thead><tr><th scope="col"><span className="sr-only">Select</span></th><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">STATUS</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
       {[0, 1, 2, 3].map((row) => <tr key={row}>
         <td /><td><div className="peer-name"><span className="skeleton-avatar" /><span className="skeleton-copy"><span className="skeleton-bar skeleton-peer-title" /><span className="skeleton-bar skeleton-peer-subtitle" /></span></div></td>
-        <td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-endpoint" /></td><td><span className="skeleton-bar skeleton-port" /></td><td><span className="skeleton-bar skeleton-action" /></td>
+        <td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-address" /></td><td><span className="skeleton-bar skeleton-endpoint" /></td><td><span className="skeleton-bar skeleton-peer-status" /></td><td><span className="skeleton-bar skeleton-action" /></td>
       </tr>)}
     </tbody></table>
   </div>
@@ -542,7 +543,7 @@ function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode,
   onUpdatePeer: (nodeID: string) => void
 }) {
   return <div className="table-wrap">
-    <table className="peer-table"><thead><tr><th scope="col"><span className="sr-only">Select for update</span></th><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">LISTEN PORT</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
+    <table className="peer-table"><thead><tr><th scope="col"><span className="sr-only">Select for update</span></th><th scope="col">PEER</th><th scope="col">AGENT VERSION</th><th scope="col">LAST SYNC</th><th scope="col">TUNNEL ADDRESS</th><th scope="col">ENDPOINT</th><th scope="col">STATUS</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
       {peers.map((peer) => {
         const displayName = peerNames[peer.node_id] || peer.node_id
         const installedVersion = peer.agent_cli_version
@@ -554,6 +555,7 @@ function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode,
         const selectable = canSelect(peer)
         const alreadyOnTarget = isAlreadyOnTarget(peer)
         const reason = updateReason(peer)
+        const online = isPeerOnline(peer.last_active)
         return <tr
           key={peer.node_id}
           tabIndex={0}
@@ -572,7 +574,7 @@ function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode,
         <td><LastActive value={peer.last_active} /></td>
         <td><code>{peer.tunnel_address ?? '—'}</code></td>
         <td><span className="endpoint"><i />{peer.public_endpoint || peer.local_addresses?.[0] || 'No address'}</span></td>
-        <td>{peer.listen_port ?? '—'}</td><td><span className="peer-row-actions">{eligible && <button type="button" className="row-update-action" aria-label={`Update ${displayName}`} title={`Update ${displayName}`} onClick={(event) => { event.stopPropagation(); onUpdatePeer(peer.node_id) }}><Upload size={14} /></button>}<button type="button" className="row-action" aria-label={`Edit ${displayName}`} onClick={(event) => { event.stopPropagation(); onOpenPeer(peer) }}><ChevronRight size={16} /></button></span></td>
+        <td><span className={`peer-status ${online ? 'peer-status-online' : 'peer-status-offline'}`}><i />{online ? 'Online' : 'Offline'}</span></td><td><span className="peer-row-actions">{eligible && <button type="button" className="row-update-action" aria-label={`Update ${displayName}`} title={`Update ${displayName}`} onClick={(event) => { event.stopPropagation(); onUpdatePeer(peer.node_id) }}><Upload size={14} /></button>}<button type="button" className="row-action" aria-label={`Edit ${displayName}`} onClick={(event) => { event.stopPropagation(); onOpenPeer(peer) }}><ChevronRight size={16} /></button></span></td>
       </tr>})}
     </tbody></table>
     {peers.length === 0 && <div className="no-results">No peers match “{search}”.</div>}

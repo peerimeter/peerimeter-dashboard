@@ -81,11 +81,11 @@ td{font-size:12px}
 @media(max-width:680px){
   .peer-table{table-layout:fixed}
   .peer-table th:nth-child(3),.peer-table td:nth-child(3),
-  .peer-table th:nth-child(6),.peer-table td:nth-child(6),
-  .peer-table th:nth-child(7),.peer-table td:nth-child(7){display:none}
-  .peer-table th:nth-child(2){width:35%}
-  .peer-table th:nth-child(4){width:25%}
-  .peer-table th:nth-child(5){width:28%}
+  .peer-table th:nth-child(6),.peer-table td:nth-child(6){display:none}
+  .peer-table th:nth-child(2){width:30%}
+  .peer-table th:nth-child(4){width:22%}
+  .peer-table th:nth-child(5){width:22%}
+  .peer-table th:nth-child(7){width:14%}
   .peer-table th:nth-child(8){width:12%}
   .peer-table th:first-child,.peer-table td:first-child{width:28px}
   .peer-table th,.peer-table td{padding-right:4px;padding-left:4px}
@@ -99,6 +99,13 @@ td{font-size:12px}
   .peer-facts span{align-items:flex-start;flex-direction:column;gap:2px}
   .peer-facts code{text-align:left}
 }
+.peer-status{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px}
+.peer-status i{width:7px;height:7px;flex:0 0 7px;border-radius:50%}
+.peer-status-online{color:#8ce4bf}
+.peer-status-online i{background:var(--green);box-shadow:0 0 8px #53d9aa80}
+.peer-status-offline{color:#a49bad}
+.peer-status-offline i{background:#716a7f}
+.skeleton-peer-status{width:48px}
 /* CLI enrollment and credential management */
 .cli-access-page{display:grid;place-items:center;min-height:100vh;padding:24px;background:radial-gradient(ellipse at 50% 0%,#29103850,transparent 48%),var(--bg)}
 .cli-access-card{width:min(100%,560px);padding:32px;border:1px solid #30283d;border-radius:18px;background:linear-gradient(145deg,#15121e,#100e18);box-shadow:0 28px 90px #0008}
