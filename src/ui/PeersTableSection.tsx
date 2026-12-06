@@ -1,6 +1,7 @@
 import { AlertTriangle, Check, ChevronRight, Cpu, Globe2, LoaderCircle, Plus, RefreshCw, Search, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentReleaseCatalog, AgentUpdateJob, Network, Peer, ServiceAPI } from '../api'
+import { mergeAgentUpdateJobs } from './agentUpdates'
 import { compareAgentVersions, isStableReleaseTag } from './agentVersion'
 import { formatDateTime } from './datetime'
 import { shortKey } from './format'
@@ -234,7 +235,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
       const created = await api.createAgentUpdateJobs(networkID, tag, updateIDs)
       if (!isCurrentAction()) return
       jobMutationGeneration.current++
-      setJobs((current) => [...created, ...current.filter((job) => !created.some((newJob) => newJob.id === job.id))])
+      setJobs((current) => mergeAgentUpdateJobs(current, created))
       setNotice(`Queued ${created.length} update${created.length === 1 ? '' : 's'} for ${tag}.`)
       setSelectedIDs([])
       setConfirming(false)
@@ -254,7 +255,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
       const retried = await api.retryAgentUpdate(networkID, jobID)
       if (!isCurrentAction()) return
       jobMutationGeneration.current++
-      setJobs((current) => [retried, ...current.filter((job) => job.id !== retried.id)])
+      setJobs((current) => mergeAgentUpdateJobs(current, [retried]))
       setNotice(`Retry queued for ${retried.release_tag}.`)
     } catch (cause) {
       if (isCurrentAction()) setActionError(cause instanceof Error ? cause.message : 'Could not retry the update')
@@ -284,7 +285,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
     if (!isCurrentAction()) return
     if (retried.length > 0) {
       jobMutationGeneration.current++
-      setJobs((current) => [...retried, ...current.filter((job) => !retried.some((retry) => retry.id === job.id))])
+      setJobs((current) => mergeAgentUpdateJobs(current, retried))
       setNotice(`Retried ${retried.length} failed or expired update${retried.length === 1 ? '' : 's'}.`)
     }
     if (failed > 0) setActionError(`${failed} failed or expired update${failed === 1 ? '' : 's'} could not be retried.`)
