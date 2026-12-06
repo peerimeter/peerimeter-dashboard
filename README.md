@@ -49,6 +49,11 @@ its registration and saved node config, but does not revoke the network's
 shared join token; an agent must join again to register. Network deletion and
 network edits are not supported by the current API.
 
+The peer details modal also shows the agent-reported WireGuard engine and
+backend, STUN socket behavior, join authentication type, and Termux app version
+when available. These values describe the agent's selected runtime; they do not
+indicate that peers can reach one another through NAT or firewalls.
+
 ## Production deployment and browser authentication
 
 Serving the static dashboard and service API through one HTTPS origin is the
