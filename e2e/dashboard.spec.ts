@@ -48,6 +48,26 @@ test('API-key login, network creation, peer editing, and platform join commands'
       await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'unauthorized' }) })
       return
     }
+    if (url.pathname === '/api/v1/agent-updates/releases' && request.method() === 'GET') {
+      const fetchedAt = new Date().toISOString()
+      await route.fulfill({ json: {
+        version: 1,
+        latest_tag: 'v1.2.0',
+        fetched_at: fetchedAt,
+        stale: false,
+        available: true,
+        releases: [{
+          tag: 'v1.2.0',
+          published_at: fetchedAt,
+          assets: [{ os: 'linux', arch: 'amd64', name: 'peerimeter-agent-linux-x86_64', sha256: `sha256:${'a'.repeat(64)}` }],
+        }],
+      } })
+      return
+    }
+    if (/^\/api\/v1\/networks\/[^/]+\/agent-updates$/.test(url.pathname) && request.method() === 'GET') {
+      await route.fulfill({ json: { version: 1, jobs: [] } })
+      return
+    }
     if (url.pathname === '/api/v1/networks' && request.method() === 'GET') {
       await route.fulfill({ json: { version: 1, networks: Object.fromEntries(networks.map((network) => [network.id, network])) } })
       return
