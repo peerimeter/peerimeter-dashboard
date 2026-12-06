@@ -1,7 +1,7 @@
 import { AlertTriangle, Check, ChevronRight, Cpu, Globe2, LoaderCircle, Plus, RefreshCw, Search, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentReleaseCatalog, AgentUpdateJob, Network, Peer, ServiceAPI } from '../api'
-import { mergeAgentUpdateJobs } from './agentUpdates'
+import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, reconcileAgentUpdateJobs } from './agentUpdates'
 import { compareAgentVersions, isStableReleaseTag } from './agentVersion'
 import { formatDateTime } from './datetime'
 import { shortKey } from './format'
@@ -43,7 +43,7 @@ type PeersTableSectionProps = {
 }
 
 export function PeersTableSection({ api, selected, peers, peerNames, filteredPeers, peersLoading, peersLoadFailed, peerCountLabel, search, onSearch, onRefresh, onJoin, onOpenPeer }: PeersTableSectionProps) {
-  const updates = useAgentUpdates(api, selected.id, peers)
+  const updates = useAgentUpdates(api, selected.id, peers, onRefresh)
   return <section className="content-card">
     <div className="card-heading">
       <div><h2>Peers <span className={peersLoading ? 'count-badge count-badge-loading' : 'count-badge'}>{peersLoading ? <span className="skeleton-bar skeleton-count-badge" aria-hidden="true" /> : peerCountLabel}</span></h2><p>Registered devices in {selected.name}</p></div>
@@ -84,7 +84,7 @@ function PeerTableSkeleton() {
 
 type AgentUpdatesState = ReturnType<typeof useAgentUpdates>
 
-function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
+function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPeersRefresh: () => void) {
   const [catalog, setCatalog] = useState<AgentReleaseCatalog | null>(null)
   const [catalogError, setCatalogError] = useState('')
   const [jobs, setJobs] = useState<AgentUpdateJob[]>([])
@@ -96,15 +96,50 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
+  const [catalogRefreshing, setCatalogRefreshing] = useState(false)
   const networkGeneration = useRef(0)
   const jobMutationGeneration = useRef(0)
+  const mutationJobGenerations = useRef(new Map<string, number>())
   const currentNetworkID = useRef(networkID)
   const currentAPI = useRef(api)
+  const jobsRef = useRef(jobs)
+  const onPeersRefreshRef = useRef(onPeersRefresh)
+  const confirmingRef = useRef(confirming)
+  const selectionRef = useRef(selection)
+  const catalogRef = useRef(catalog)
+  const peersSnapshotRef = useRef(peers)
+  const pendingSuccessRefreshIDs = useRef(new Set<string>())
   currentNetworkID.current = networkID
   currentAPI.current = api
+  jobsRef.current = jobs
+  onPeersRefreshRef.current = onPeersRefresh
+  confirmingRef.current = confirming
+  selectionRef.current = selection
+  catalogRef.current = catalog
+  if (peersSnapshotRef.current !== peers) {
+    peersSnapshotRef.current = peers
+    pendingSuccessRefreshIDs.current.clear()
+  }
+
+  function mergeJobs(updates: AgentUpdateJob[]): AgentUpdateJob[] {
+    const generation = ++jobMutationGeneration.current
+    for (const update of updates) mutationJobGenerations.current.set(update.id, generation)
+    jobsRef.current = mergeAgentUpdateJobs(jobsRef.current, updates)
+    setJobs((current) => mergeAgentUpdateJobs(current, updates))
+    return jobsRef.current
+  }
+
+  function reconcileListedJobs(snapshot: AgentUpdateJob[], observedMutationGeneration: number): AgentUpdateJob[] {
+    const preserveIDs = new Set([...mutationJobGenerations.current]
+      .filter(([, generation]) => generation > observedMutationGeneration)
+      .map(([id]) => id))
+    jobsRef.current = reconcileAgentUpdateJobs(jobsRef.current, snapshot, preserveIDs)
+    setJobs((current) => reconcileAgentUpdateJobs(current, snapshot, preserveIDs))
+    return jobsRef.current
+  }
 
   async function refreshCatalog(signal?: AbortSignal) {
-    setCatalog(null)
+    setCatalogRefreshing(true)
     setCatalogError('')
     try {
       const value = await api.agentReleaseCatalog(signal)
@@ -118,8 +153,21 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
         throw new Error('The service returned an invalid release catalog')
       }
       setCatalog(value)
+      const currentSelection = selectionRef.current
+      const currentCatalog = catalogRef.current
+      const previousTarget = currentSelection === 'latest' ? currentCatalog?.latest_tag : currentSelection
+      const nextTarget = currentSelection === 'latest' ? value.latest_tag : currentSelection
+      const selectedReleaseRemoved = currentSelection !== 'latest' && !value.releases.some((release) => release.tag === currentSelection)
+      if (confirmingRef.current && (previousTarget !== nextTarget || selectedReleaseRemoved)) {
+        setConfirming(false)
+        setNotice(selectedReleaseRemoved
+          ? `Release ${currentSelection} is no longer available. Choose another target and confirm again.`
+          : `Release catalog changed from ${previousTarget ?? 'the previous target'} to ${nextTarget}. Review the target and confirm again.`)
+      }
     } catch (cause) {
       if (!signal?.aborted) setCatalogError(cause instanceof Error ? cause.message : 'The release catalog is unavailable')
+    } finally {
+      if (!signal?.aborted) setCatalogRefreshing(false)
     }
   }
 
@@ -137,13 +185,23 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
       const observedMutationGeneration = jobMutationGeneration.current
       try {
         const nextJobs = await api.agentUpdateJobs(networkID)
-        if (active && networkGeneration.current === requestGeneration && jobMutationGeneration.current === observedMutationGeneration) {
-          setJobs(nextJobs)
+        if (active && networkGeneration.current === requestGeneration) {
+          const previousByID = new Map(jobsRef.current.map((job) => [job.id, job]))
+          const mergedJobs = reconcileListedJobs(nextJobs, observedMutationGeneration)
+          const newlySucceeded = mergedJobs.filter((job) => job.state === 'succeeded' && previousByID.get(job.id)?.state !== 'succeeded' && !pendingSuccessRefreshIDs.current.has(job.id))
+          for (const job of newlySucceeded) pendingSuccessRefreshIDs.current.add(job.id)
           setJobsLoaded(true)
           setJobsError('')
+          if (newlySucceeded.length > 0) onPeersRefreshRef.current()
+          for (const [jobID, generation] of mutationJobGenerations.current) {
+            if (generation <= observedMutationGeneration) mutationJobGenerations.current.delete(jobID)
+          }
         }
       } catch (cause) {
-        if (active && networkGeneration.current === requestGeneration) setJobsError(cause instanceof Error ? cause.message : 'Could not load update jobs')
+        if (active && networkGeneration.current === requestGeneration) {
+          setJobsLoaded(false)
+          setJobsError(cause instanceof Error ? cause.message : 'Could not load update jobs')
+        }
       }
       if (active && networkGeneration.current === requestGeneration) timeout = window.setTimeout(() => void loadJobs(), 5_000)
     }
@@ -155,8 +213,11 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
     setConfirming(false)
     setActionError('')
     setNotice('')
+    pendingSuccessRefreshIDs.current.clear()
+    mutationJobGenerations.current.clear()
+    jobsRef.current = []
     if (networkID) void loadJobs()
-    return () => { active = false; if (timeout !== undefined) window.clearTimeout(timeout) }
+    return () => { active = false; networkGeneration.current++; if (timeout !== undefined) window.clearTimeout(timeout) }
   }, [api, networkID])
 
   const jobByNode = useMemo(() => {
@@ -167,6 +228,8 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
     }
     return index
   }, [jobs])
+  const latestJobByNode = useRef(jobByNode)
+  latestJobByNode.current = jobByNode
 
   const selectedRelease = catalog?.releases.find((release) => release.tag === (selection === 'latest' ? catalog.latest_tag : selection))
   const targetTag = selection === 'latest' ? catalog?.latest_tag : selection
@@ -187,7 +250,9 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
     return ''
   }
   function isAlreadyOnTarget(peer: Peer): boolean {
-    return Boolean(peer.agent_cli_version && targetTag && compareAgentVersions(peer.agent_cli_version, targetTag) === 0)
+    const latestJob = jobByNode.get(peer.node_id)
+    const awaitingPeerRefresh = latestJob !== undefined && pendingSuccessRefreshIDs.current.has(latestJob.id)
+    return isAgentUpdateTargetSatisfied(peer.agent_cli_version, targetTag, latestJob, awaitingPeerRefresh)
   }
   function updateReason(peer: Peer): string {
     const blocker = updateBlocker(peer)
@@ -197,6 +262,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
   function canSelect(peer: Peer): boolean { return Boolean(catalog?.available && selectedRelease && !updateBlocker(peer)) }
   function canUpdate(peer: Peer): boolean { return canSelect(peer) && !isAlreadyOnTarget(peer) }
   useEffect(() => {
+    if (!jobsLoaded) return
     setSelectedIDs((current) => current.filter((nodeID) => {
       const peer = peers.find((item) => item.node_id === nodeID)
       return peer !== undefined && canSelect(peer)
@@ -219,7 +285,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
       const peer = peers.find((item) => item.node_id === id)
       return peer && canUpdate(peer)
     })
-    if (!tag || updateIDs.length === 0 || !selectedIDs.every((id) => {
+    if (!tag || !isAgentUpdateTargetCountValid(updateIDs.length) || !selectedIDs.every((id) => {
       const peer = peers.find((item) => item.node_id === id)
       return peer && canSelect(peer)
     })) return
@@ -227,15 +293,13 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
     const actionNetworkID = networkID
     const actionAPI = api
     const isCurrentAction = () => networkGeneration.current === actionGeneration && currentNetworkID.current === actionNetworkID && currentAPI.current === actionAPI
-    jobMutationGeneration.current++
     setBusy(true)
     setActionError('')
     setNotice('')
     try {
       const created = await api.createAgentUpdateJobs(networkID, tag, updateIDs)
       if (!isCurrentAction()) return
-      jobMutationGeneration.current++
-      setJobs((current) => mergeAgentUpdateJobs(current, created))
+      mergeJobs(created)
       setNotice(`Queued ${created.length} update${created.length === 1 ? '' : 's'} for ${tag}.`)
       setSelectedIDs([])
       setConfirming(false)
@@ -248,35 +312,36 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
     const actionNetworkID = networkID
     const actionAPI = api
     const isCurrentAction = () => networkGeneration.current === actionGeneration && currentNetworkID.current === actionNetworkID && currentAPI.current === actionAPI
-    jobMutationGeneration.current++
     setBusy(true)
     setActionError('')
     try {
       const retried = await api.retryAgentUpdate(networkID, jobID)
       if (!isCurrentAction()) return
-      jobMutationGeneration.current++
-      setJobs((current) => mergeAgentUpdateJobs(current, [retried]))
+      mergeJobs([retried])
       setNotice(`Retry queued for ${retried.release_tag}.`)
     } catch (cause) {
       if (isCurrentAction()) setActionError(cause instanceof Error ? cause.message : 'Could not retry the update')
     } finally { if (isCurrentAction()) setBusy(false) }
   }
   async function retryFailedJobs() {
-    const retryable = jobs.filter((job) => jobByNode.get(job.node_id)?.id === job.id && (job.state === 'failed' || job.state === 'expired'))
+    const retryable = jobs.filter((job) => isRetryableCurrentJob(job, jobByNode))
     if (retryable.length === 0) return
     const actionGeneration = networkGeneration.current
     const actionNetworkID = networkID
     const actionAPI = api
     const isCurrentAction = () => networkGeneration.current === actionGeneration && currentNetworkID.current === actionNetworkID && currentAPI.current === actionAPI
-    jobMutationGeneration.current++
     setBusy(true)
     setActionError('')
     setNotice('')
     const retried: AgentUpdateJob[] = []
     let failed = 0
+    let skipped = 0
     for (let offset = 0; offset < retryable.length; offset += 4) {
       if (!isCurrentAction()) break
-      const batch = await Promise.all(retryable.slice(offset, offset + 4).map(async (job) => {
+      const pendingBatch = retryable.slice(offset, offset + 4)
+      const currentBatch = pendingBatch.filter((job) => isRetryableCurrentJob(job, latestJobByNode.current))
+      skipped += pendingBatch.length - currentBatch.length
+      const batch = await Promise.all(currentBatch.map(async (job) => {
         try { return await api.retryAgentUpdate(networkID, job.id) }
         catch { failed++; return null }
       }))
@@ -284,15 +349,15 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[]) {
     }
     if (!isCurrentAction()) return
     if (retried.length > 0) {
-      jobMutationGeneration.current++
-      setJobs((current) => mergeAgentUpdateJobs(current, retried))
-      setNotice(`Retried ${retried.length} failed or expired update${retried.length === 1 ? '' : 's'}.`)
+      mergeJobs(retried)
+      setNotice(`Retried ${retried.length} failed or expired update${retried.length === 1 ? '' : 's'}${skipped ? `; skipped ${skipped} superseded job${skipped === 1 ? '' : 's'}` : ''}.`)
     }
+    else if (skipped > 0) setNotice(`Skipped ${skipped} superseded job${skipped === 1 ? '' : 's'}.`)
     if (failed > 0) setActionError(`${failed} failed or expired update${failed === 1 ? '' : 's'} could not be retried.`)
     if (isCurrentAction()) setBusy(false)
   }
   return {
-    catalog, catalogError, jobs, jobsError, jobsLoaded, selection, selectedIDs, confirming, setConfirming, busy,
+    catalog, catalogError, catalogRefreshing, jobs, jobsError, jobsLoaded, selection, selectedIDs, confirming, setConfirming, busy,
     actionError, notice, jobByNode, canSelect, canUpdate, isAlreadyOnTarget, updateReason, togglePeer, selectPeerForUpdate,
     changeRelease, submitUpdate, retryJob, retryFailedJobs, refreshCatalog,
   }
@@ -313,6 +378,7 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
   const targetPeers = selectedPeers.filter(updates.canUpdate)
   const skippedPeers = selectedPeers.filter(updates.isAlreadyOnTarget)
   const targetTag = updates.selection === 'latest' ? updates.catalog?.latest_tag : updates.selection
+  const overTargetLimit = !isAgentUpdateTargetCountValid(targetPeers.length) && targetPeers.length > MAX_AGENT_UPDATE_TARGETS
 
   useEffect(() => {
     if (!updates.confirming) return
@@ -356,6 +422,9 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
   return <div className="agent-updates">
     <div className="agent-updates-heading"><div><h3>Agent updates</h3><p>Update managed desktop agents to a verified stable release.</p></div>
       {updates.catalog?.stale && <span className="update-stale"><AlertTriangle size={13} /> Release data is stale</span>}
+      <button className="button secondary compact" disabled={updates.catalogRefreshing} onClick={() => void updates.refreshCatalog()}>
+        <RefreshCw size={14} className={updates.catalogRefreshing ? 'spin' : ''} /> {updates.catalogRefreshing ? 'Refreshing releases…' : 'Refresh releases'}
+      </button>
     </div>
     {updates.catalogError && <p className="update-message update-error" role="alert">Release catalog unavailable: {updates.catalogError} <button className="button secondary compact" onClick={() => void updates.refreshCatalog()}>Retry</button></p>}
     {updates.catalog?.available && <div className="update-controls">
@@ -366,16 +435,17 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
         </select>
       </label>
       <span className="update-selected-count">{targetPeers.length} update target{targetPeers.length === 1 ? '' : 's'}{skippedPeers.length ? ` · ${skippedPeers.length} already on target` : ''}</span>
-      <button className="button primary compact" disabled={updates.busy || !targetPeers.length || !selectedPeers.every((peer) => updates.canSelect(peer))} onClick={() => updates.setConfirming(true)}>
+      <button className="button primary compact" disabled={updates.busy || !targetPeers.length || overTargetLimit || !selectedPeers.every((peer) => updates.canSelect(peer))} onClick={() => updates.setConfirming(true)}>
         <Upload size={14} /> Update selected
       </button>
       {updates.selectedIDs.length > 0 && <button className="button secondary compact" onClick={() => updates.changeRelease(updates.selection)}>Clear selection</button>}
     </div>}
     {updates.catalog?.available && <p className="update-target-note">Update availability compares each installed version with latest stable ({updates.catalog.latest_tag}); this selection sets the requested target.</p>}
-    {updates.actionError && <p className="update-message update-error" role="alert">{updates.actionError}</p>}
+    {overTargetLimit && <p className="update-message update-error" role="alert">A single update request can include at most {MAX_AGENT_UPDATE_TARGETS} peers. Deselect {targetPeers.length - MAX_AGENT_UPDATE_TARGETS} update target{targetPeers.length - MAX_AGENT_UPDATE_TARGETS === 1 ? '' : 's'}; already-on-target peers do not count.</p>}
+    {updates.actionError && !updates.confirming && <p className="update-message update-error" role="alert">{updates.actionError}</p>}
     {updates.notice && <p className="update-message update-success" role="status"><Check size={14} />{updates.notice}</p>}
     {updates.jobsError && <p className="update-message update-error" role="status">Could not refresh update jobs: {updates.jobsError}</p>}
-    <AgentUpdateJobs jobs={updates.jobs} peers={peers} peerNames={peerNames} jobByNode={updates.jobByNode} busy={updates.busy} onRetry={updates.retryJob} onRetryFailed={updates.retryFailedJobs} />
+    <AgentUpdateJobs jobs={updates.jobs} peers={peers} peerNames={peerNames} jobByNode={updates.jobByNode} busy={updates.busy || !updates.jobsLoaded} onRetry={updates.retryJob} onRetryFailed={updates.retryFailedJobs} />
     {updates.confirming && <div className="update-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !updates.busy) updates.setConfirming(false) }}>
       <section ref={confirmationRef} className="update-confirm" role="dialog" aria-modal="true" aria-labelledby="update-confirm-title" tabIndex={-1}>
         <div className="update-confirm-header"><div><span className="eyebrow">CONFIRM AGENT UPDATE</span><h3 id="update-confirm-title">Update {targetPeers.length} peer{targetPeers.length === 1 ? '' : 's'}?</h3></div>
@@ -385,8 +455,10 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
           {release && <small>Published {formatDateTime(new Date(release.published_at))}</small>}
           <ul>{targetPeers.map((peer) => <li key={peer.node_id}>{peer.name || peer.node_id} <span>{peer.os}/{peer.arch}</span></li>)}</ul>
           {skippedPeers.length > 0 && <p className="update-message" role="status">Already on {targetTag}; skipped: {skippedPeers.map((peer) => peer.name || peer.node_id).join(', ')}.</p>}
+          {overTargetLimit && <p className="update-message update-error" role="alert">Select no more than {MAX_AGENT_UPDATE_TARGETS} update targets. Current target count: {targetPeers.length}.</p>}
+          {updates.actionError && <p className="update-message update-error" role="alert">{updates.actionError}</p>}
           <div className="update-confirm-actions"><button className="button secondary" disabled={updates.busy} onClick={() => updates.setConfirming(false)}>Cancel</button>
-            <button className="button primary" disabled={updates.busy || !targetPeers.length || !selectedPeers.every((peer) => updates.canSelect(peer))} onClick={() => void updates.submitUpdate()}>
+            <button className="button primary" disabled={updates.busy || !targetPeers.length || overTargetLimit || !selectedPeers.every((peer) => updates.canSelect(peer))} onClick={() => void updates.submitUpdate()}>
               {updates.busy ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}{updates.busy ? 'Queueing…' : 'Confirm update'}
             </button></div>
         </div>

@@ -192,13 +192,8 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
     </label>
     <div className="peer-facts">
       <span>Agent version <code>{active.agent_cli_version || '—'}</code></span>
-      <span>Join auth <code>{active.auth_type === 'enrollment_token' ? 'Enrollment token' : active.auth_type === 'cli_credential' ? 'CLI device credential' : 'Unknown'}</code></span>
       <span>OS <code>{active.os || '—'}</code></span>
       <span>Architecture <code>{active.arch || 'Unavailable'}</code></span>
-      <span>Effective WireGuard engine <code>{active.wireguard_engine || 'Unavailable'}</code></span>
-      <span>Effective WireGuard backend <code>{active.wireguard_backend || 'Unavailable'}</code></span>
-      <span>STUN socket mode <code>{active.stun_socket || 'Unavailable'}</code></span>
-      <span>Nix-on-Droid app version <code>{active.termux_app_version || 'Unavailable'}</code></span>
       <span>MTU <code>{active.mtu ?? '—'}</code></span>
       <span>Keepalive <code>{active.keepalive !== undefined ? `${active.keepalive}s` : '—'}</code></span>
       <span>IPv6 (interface) <code>{active.ipv6 ? (active.ipv6.primary_interface ? 'Enabled' : 'Disabled') : '—'}</code></span>
