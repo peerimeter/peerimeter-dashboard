@@ -192,8 +192,13 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
     </label>
     <div className="peer-facts">
       <span>Agent version <code>{active.agent_cli_version || '—'}</code></span>
+      <span>Join auth type <code>{active.auth_type === 'cli_credential' ? 'CLI credential' : active.auth_type === 'enrollment_token' ? 'Enrollment token' : '—'}</code></span>
       <span>OS <code>{active.os || '—'}</code></span>
       <span>Architecture <code>{active.arch || 'Unavailable'}</code></span>
+      <span>WireGuard engine <code>{active.wireguard_engine || '—'}</code></span>
+      <span>WireGuard backend <code>{active.wireguard_backend || '—'}</code></span>
+      <span>STUN socket <code>{active.stun_socket || '—'}</code></span>
+      <span>Termux app version <code>{active.termux_app_version || '—'}</code></span>
       <span>MTU <code>{active.mtu ?? '—'}</code></span>
       <span>Keepalive <code>{active.keepalive !== undefined ? `${active.keepalive}s` : '—'}</code></span>
       <span>IPv6 (interface) <code>{active.ipv6 ? (active.ipv6.primary_interface ? 'Enabled' : 'Disabled') : '—'}</code></span>
