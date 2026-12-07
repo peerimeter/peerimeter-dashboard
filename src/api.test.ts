@@ -113,6 +113,20 @@ describe('ServiceAPI', () => {
     }))
   })
 
+  it('forces a release catalog refresh through the explicit refresh API method', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      version: 1, latest_tag: 'v1.3.0', fetched_at: '2026-12-01T00:00:00Z', stale: false, available: true, releases: [
+        { tag: 'v1.3.0', published_at: '2026-12-01T00:00:00Z', assets: [{ os: 'linux', arch: 'amd64', name: 'agent', sha256: `sha256:${'a'.repeat(64)}` }] },
+      ],
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetcher)
+    const api = new ServiceAPI('https://service.example.com', 'key')
+    await api.refreshAgentReleaseCatalog()
+    expect(fetcher).toHaveBeenCalledWith('https://service.example.com/api/v1/agent-updates/releases?refresh=true', expect.objectContaining({
+      headers: { Authorization: 'Bearer key' },
+    }))
+  })
+
   it('rejects malformed agent update contracts', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, latest_tag: 'latest', fetched_at: '2026-12-01T00:00:00Z', stale: false, available: true, releases: [] }), { status: 200 })))
     await expect(new ServiceAPI('https://service.example.com', 'key').agentReleaseCatalog()).rejects.toThrow('Invalid agent release catalog response')

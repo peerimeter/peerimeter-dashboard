@@ -23,6 +23,7 @@ test('API-key login, network creation, peer editing, and platform join commands'
   let sessionAuthenticated = false
   let peerConfigRequests = 0
   let auditRequests = 0
+  let forcedCatalogRefreshes = 0
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -49,18 +50,22 @@ test('API-key login, network creation, peer editing, and platform join commands'
       return
     }
     if (url.pathname === '/api/v1/agent-updates/releases' && request.method() === 'GET') {
+      const forced = url.searchParams.get('refresh') === 'true'
+      if (forced) forcedCatalogRefreshes++
       const fetchedAt = new Date().toISOString()
+      const latestTag = forced ? 'v1.3.0' : 'v1.2.0'
+      const releaseTags = forced ? ['v1.3.0', 'v1.2.0'] : ['v1.2.0']
       await route.fulfill({ json: {
         version: 1,
-        latest_tag: 'v1.2.0',
+        latest_tag: latestTag,
         fetched_at: fetchedAt,
         stale: false,
         available: true,
-        releases: [{
-          tag: 'v1.2.0',
+        releases: releaseTags.map((tag) => ({
+          tag,
           published_at: fetchedAt,
           assets: [{ os: 'linux', arch: 'amd64', name: 'peerimeter-agent-linux-x86_64', sha256: `sha256:${'a'.repeat(64)}` }],
-        }],
+        })),
       } })
       return
     }
@@ -130,6 +135,10 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   await demoPause(page)
   await expect(page.getByRole('row').filter({ hasText: 'Workstation' })).toBeVisible()
+  expect(forcedCatalogRefreshes).toBe(0)
+  await page.getByRole('button', { name: 'Refresh releases' }).click()
+  await expect.poll(() => forcedCatalogRefreshes).toBe(1)
+  await expect(page.locator('.update-release-select option[value="latest"]')).toHaveText('Latest — v1.3.0')
   await expect.poll(() => peerConfigRequests).toBe(0)
   await expect(page.getByRole('columnheader', { name: 'LAST SYNC' })).toBeVisible()
   await expect(page.getByText('Registered peers')).toBeVisible()
