@@ -72,7 +72,7 @@ td{font-size:12px}
 @media(max-width:900px){.sidebar.collapsed{width:68px}}
 @media(max-width:680px){.sidebar.collapsed{width:100%;height:auto}.sidebar.collapsed .sidebar-brand-row{justify-content:space-between}.sidebar.collapsed .sidebar-brand-row>.brand{padding:0 3px 12px}.sidebar.collapsed .sidebar-toggle{margin-bottom:12px}.sidebar.collapsed .network-label,.sidebar.collapsed .network-list,.sidebar.collapsed .sidebar-bottom{display:none}.sidebar.collapsed .sidebar-brand-row>.brand>span:last-child{display:block}}
 
-/* Keep the peer's identity, sync time, and tunnel address visible on narrow screens. */
+/* Narrow tables hide version, last sync, and endpoint to preserve space for status and actions. */
 :where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid #e185ce;outline-offset:2px}
 .peer-table tr[tabindex="0"]:focus-visible{outline-offset:-2px}
 .peer-detail-card>div:last-child{min-width:0}
@@ -81,11 +81,11 @@ td{font-size:12px}
 @media(max-width:680px){
   .peer-table{table-layout:fixed}
   .peer-table th:nth-child(3),.peer-table td:nth-child(3),
+  .peer-table th:nth-child(4),.peer-table td:nth-child(4),
   .peer-table th:nth-child(6),.peer-table td:nth-child(6){display:none}
   .peer-table th:nth-child(2){width:29%}
-  .peer-table th:nth-child(4){width:22%}
   .peer-table th:nth-child(5){width:21%}
-  .peer-table th:nth-child(7){width:16%}
+  .peer-table th:nth-child(7){width:26%}
   .peer-table th:nth-child(8){width:12%}
   .peer-table th:first-child,.peer-table td:first-child{width:28px}
   .peer-table th,.peer-table td{padding-right:4px;padding-left:4px}
