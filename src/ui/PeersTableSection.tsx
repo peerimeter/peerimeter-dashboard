@@ -94,6 +94,7 @@ function PeerTableSkeleton() {
 }
 
 type AgentUpdatesState = ReturnType<typeof useAgentUpdates>
+type ReleaseCatalogRequest = (signal?: AbortSignal) => Promise<AgentReleaseCatalog>
 
 function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPeersRefresh: () => void) {
   const [catalog, setCatalog] = useState<AgentReleaseCatalog | null>(null)
@@ -149,11 +150,11 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     return jobsRef.current
   }
 
-  async function refreshCatalog(signal?: AbortSignal) {
+  async function loadCatalog(requestCatalog: ReleaseCatalogRequest, signal?: AbortSignal) {
     setCatalogRefreshing(true)
     setCatalogError('')
     try {
-      const value = await api.agentReleaseCatalog(signal)
+      const value = await requestCatalog(signal)
       if (signal?.aborted) return
       if (!value.available) {
         setCatalog(value)
@@ -180,6 +181,14 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     } finally {
       if (!signal?.aborted) setCatalogRefreshing(false)
     }
+  }
+
+  async function refreshCatalog(signal?: AbortSignal) {
+    await loadCatalog((requestSignal) => api.agentReleaseCatalog(requestSignal), signal)
+  }
+
+  async function forceRefreshCatalog() {
+    await loadCatalog((requestSignal) => api.refreshAgentReleaseCatalog(requestSignal))
   }
 
   useEffect(() => {
@@ -370,7 +379,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
   return {
     catalog, catalogError, catalogRefreshing, jobs, jobsError, jobsLoaded, selection, selectedIDs, confirming, setConfirming, busy,
     actionError, notice, jobByNode, canSelect, canUpdate, isAlreadyOnTarget, updateReason, togglePeer, selectPeerForUpdate,
-    changeRelease, submitUpdate, retryJob, retryFailedJobs, refreshCatalog,
+    changeRelease, submitUpdate, retryJob, retryFailedJobs, refreshCatalog, forceRefreshCatalog,
   }
 }
 
@@ -433,7 +442,7 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
   return <div className="agent-updates">
     <div className="agent-updates-heading"><div><h3>Agent updates</h3><p>Update managed desktop agents to a verified stable release.</p></div>
       {updates.catalog?.stale && <span className="update-stale"><AlertTriangle size={13} /> Release data is stale</span>}
-      <button className="button secondary compact" disabled={updates.catalogRefreshing} onClick={() => void updates.refreshCatalog()}>
+      <button className="button secondary compact" disabled={updates.catalogRefreshing} onClick={() => void updates.forceRefreshCatalog()}>
         <RefreshCw size={14} className={updates.catalogRefreshing ? 'spin' : ''} /> {updates.catalogRefreshing ? 'Refreshing releases…' : 'Refresh releases'}
       </button>
     </div>

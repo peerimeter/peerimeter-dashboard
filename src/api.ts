@@ -224,7 +224,13 @@ export class ServiceAPI {
     return Object.values(result.peers ?? {}).sort((a, b) => a.node_id.localeCompare(b.node_id))
   }
   async agentReleaseCatalog(signal?: AbortSignal): Promise<AgentReleaseCatalog> {
-    const result = await this.requestJSON<unknown>('/api/v1/agent-updates/releases', { signal })
+    return this.loadAgentReleaseCatalog('/api/v1/agent-updates/releases', signal)
+  }
+  async refreshAgentReleaseCatalog(signal?: AbortSignal): Promise<AgentReleaseCatalog> {
+    return this.loadAgentReleaseCatalog('/api/v1/agent-updates/releases?refresh=true', signal)
+  }
+  private async loadAgentReleaseCatalog(path: string, signal?: AbortSignal): Promise<AgentReleaseCatalog> {
+    const result = await this.requestJSON<unknown>(path, { signal })
     if (!isRecord(result) || result.version !== 1 || typeof result.latest_tag !== 'string' || typeof result.stale !== 'boolean' || typeof result.available !== 'boolean' ||
       (result.fetched_at !== undefined && result.fetched_at !== '' && !isTimestamp(result.fetched_at)) ||
       (result.available && !isTimestamp(result.fetched_at)) || (result.error !== undefined && typeof result.error !== 'string') ||
