@@ -379,6 +379,19 @@
   font-size: 8px;
 }
 
+.peer-bastion-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #4d356b;
+  border-radius: 999px;
+  background: #221633;
+  color: #ddb8f5;
+  font-size: 8px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
 .state-maintenance_starting i,
 .state-awaiting_maintenance_handshake i,
 .state-awaiting_maintenance_ssh i,
