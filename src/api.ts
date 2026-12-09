@@ -34,17 +34,19 @@ export type Peer = {
 export type AgentReleaseAsset = { os: string; arch: string; name: string; sha256: string }
 export type AgentRelease = { tag: string; published_at: string; assets: AgentReleaseAsset[] }
 export type AgentReleaseCatalog = { version: 1; latest_tag: string; fetched_at?: string; stale: boolean; available: boolean; releases: AgentRelease[]; error?: string }
-export type AgentUpdateProtectionMode = 'none' | 'maintenance_tunnel'
+export type AgentUpdateProtectionMode = 'none' | 'maintenance_tunnel' | 'maintenance_ssh'
 export type AgentUpdateState =
   | 'queued'
   | 'waiting_for_agent'
   | 'maintenance_starting'
   | 'awaiting_maintenance_handshake'
+  | 'awaiting_maintenance_ssh'
   | 'downloading'
   | 'verifying'
   | 'installing'
   | 'restarting'
   | 'awaiting_main_handshake'
+  | 'awaiting_main_ssh'
   | 'maintenance_retained'
   | 'released'
   | 'succeeded'
@@ -392,11 +394,13 @@ const agentUpdateStates: AgentUpdateState[] = [
   'waiting_for_agent',
   'maintenance_starting',
   'awaiting_maintenance_handshake',
+  'awaiting_maintenance_ssh',
   'downloading',
   'verifying',
   'installing',
   'restarting',
   'awaiting_main_handshake',
+  'awaiting_main_ssh',
   'maintenance_retained',
   'released',
   'succeeded',
@@ -424,7 +428,7 @@ function isAgentUpdateJob(value: unknown): value is AgentUpdateJob {
     (value.claimed_at === undefined || isTimestamp(value.claimed_at)) &&
     (value.maintenance_last_handshake_at === undefined || isTimestamp(value.maintenance_last_handshake_at)) &&
     (value.main_last_handshake_at === undefined || isTimestamp(value.main_last_handshake_at)) &&
-    (value.protection_mode === undefined || value.protection_mode === 'none' || value.protection_mode === 'maintenance_tunnel') &&
+    (value.protection_mode === undefined || value.protection_mode === 'none' || value.protection_mode === 'maintenance_tunnel' || value.protection_mode === 'maintenance_ssh') &&
     (value.bastion_node_id === undefined || typeof value.bastion_node_id === 'string') &&
     (value.safe_error === undefined || typeof value.safe_error === 'string')
 }

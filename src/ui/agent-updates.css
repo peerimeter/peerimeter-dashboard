@@ -381,7 +381,9 @@
 
 .state-maintenance_starting i,
 .state-awaiting_maintenance_handshake i,
-.state-awaiting_main_handshake i {
+.state-awaiting_maintenance_ssh i,
+.state-awaiting_main_handshake i,
+.state-awaiting_main_ssh i {
   background: #9d47c5;
 }
 
