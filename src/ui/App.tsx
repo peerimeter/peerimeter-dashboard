@@ -19,7 +19,7 @@ export function App() {
     showJoinToken, setShowJoinToken, search, setSearch, busy, deletingPeerKeys,
     error, setError, notice, setNotice, copied, selected, peerCountLabel,
     filteredPeers, join, refresh, signIn, signInWithGitHub, selectNetwork, openPeer, createNetwork, username, authMethod,
-    savePeer, deletePeer, showJoin, openNetworkModal, closeModal, copy, signOut,
+    savePeer, setNodeMaintenance, deletePeer, showJoin, openNetworkModal, closeModal, copy, signOut,
     peerDeletionKey,
   } = useDashboardController()
   const cliRequestID = new URLSearchParams(location.search).get('cli_request')
@@ -92,6 +92,8 @@ export function App() {
           onClose={closeModal}
           onCreateNetwork={createNetwork}
           onSavePeer={savePeer}
+          onStartMaintenance={() => void setNodeMaintenance('running')}
+          onStopMaintenance={() => void setNodeMaintenance('stopped')}
           onDeletePeer={deletePeer}
           onToggleJoinToken={() => setShowJoinToken((shown) => !shown)}
           onCopy={(text, label) => void copy(text, label)}

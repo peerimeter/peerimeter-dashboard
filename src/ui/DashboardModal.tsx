@@ -23,6 +23,8 @@ type DashboardModalProps = {
   onClose: () => void
   onCreateNetwork: React.FormEventHandler<HTMLFormElement>
   onSavePeer: React.FormEventHandler<HTMLFormElement>
+  onStartMaintenance: () => void
+  onStopMaintenance: () => void
   onDeletePeer: () => void
   onToggleJoinToken: () => void
   onCopy: (text: string, label: string) => void
@@ -113,7 +115,7 @@ function NetworkModal({ error, busy, onCreateNetwork, onClose }: DashboardModalP
   </form>
 }
 
-function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed, error, busy, deletingPeer, onSavePeer, onDeletePeer, onClose }: DashboardModalProps & { active: Peer }) {
+function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed, error, busy, deletingPeer, onSavePeer, onStartMaintenance, onStopMaintenance, onDeletePeer, onClose }: DashboardModalProps & { active: Peer }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const submitPeerForm = (event: React.FormEvent<HTMLFormElement>) => {
     if (confirmingDelete || busy || deletingPeer) {
@@ -217,7 +219,15 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
       <span>Primary interface <code>{active.primary_interface || '—'} · {active.local_addresses?.join(', ') || '—'}</code></span>
       <span>Public key <code>{shortKey(active.public_key)}</code></span>
       <span>Listen port <code>{active.listen_port ?? '—'}</code></span>
+      <span>Maintenance IP <code>{active.maintenance_tunnel_address || 'Not configured'}</code></span>
+      <span>Maintenance tunnel <code>{!active.maintenance_public_key ? 'Not configured' : active.maintenance_active ? 'Running' : 'Stopped'}{active.maintenance_desired_state ? ` (desired: ${active.maintenance_desired_state})` : ''}</code></span>
     </div>
+    {active.maintenance_public_key && (
+      <div className="modal-actions">
+        <button type="button" className="button secondary" disabled={busy || deletingPeer || active.maintenance_active === true} onClick={onStartMaintenance}>Start maintenance</button>
+        <button type="button" className="button secondary" disabled={busy || deletingPeer || active.maintenance_active === false} onClick={onStopMaintenance}>Stop maintenance</button>
+      </div>
+    )}
     <p className="readonly-note">Deleting this record removes its registration and saved details. This does not revoke the network join token, and this action does not confirm that existing WireGuard traffic has stopped.</p>
     <ModalError error={error} />
     {confirmingDelete && <p className="delete-confirmation" role="alert">Delete the registration for <b>{active.node_id}</b>? The network join token will remain valid, so a device with that token can register again.</p>}
