@@ -169,6 +169,22 @@ describe('ServiceAPI', () => {
     expect(fetcher).toHaveBeenCalledWith('https://service.example.com/api/v1/networks/mesh/agent-updates/opaque-job/release-maintenance', expect.objectContaining({ method: 'POST' }))
   })
 
+  it('starts and stops node maintenance and passes retain_maintenance_on_success', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ maintenance_desired_state: 'running' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ maintenance_desired_state: 'stopped' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ version: 1, jobs: [] }), { status: 201 }))
+    vi.stubGlobal('fetch', fetcher)
+    const api = new ServiceAPI('https://service.example.com', 'key')
+    expect((await api.startNodeMaintenance('mesh', 'node-1')).maintenance_desired_state).toBe('running')
+    expect((await api.stopNodeMaintenance('mesh', 'node-1')).maintenance_desired_state).toBe('stopped')
+    await api.createAgentUpdateJobs('mesh', 'v1.4.0', ['node-1'], 'maintenance_tunnel', true)
+    expect(fetcher).toHaveBeenNthCalledWith(3, 'https://service.example.com/api/v1/networks/mesh/agent-updates', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ version: 1, release_tag: 'v1.4.0', node_ids: ['node-1'], protection_mode: 'maintenance_tunnel', retain_maintenance_on_success: true }),
+    }))
+  })
+
   it('requests endpoint audit events newest first with a before cursor', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, events: [], next_before: 40, until: 100, more: true }), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)

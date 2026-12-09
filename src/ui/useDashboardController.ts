@@ -392,6 +392,27 @@ export function useDashboardController() {
     finally { if (isCreateNetworkCurrent()) setBusy(false) }
   }
 
+  async function setNodeMaintenance(desiredState: 'running' | 'stopped') {
+    if (!api || !active) return
+    const isCurrent = captureSession()
+    setBusy(true)
+    setError('')
+    try {
+      const result = desiredState === 'running'
+        ? await api.startNodeMaintenance(selectedID, active.node_id)
+        : await api.stopNodeMaintenance(selectedID, active.node_id)
+      if (!isCurrent()) return
+      const nextDesired = result.maintenance_desired_state as 'running' | 'stopped'
+      setPeers((previous) => previous.map((item) => item.node_id === active.node_id ? { ...item, maintenance_desired_state: nextDesired } : item))
+      setActive((previous) => previous && previous.node_id === active.node_id ? { ...previous, maintenance_desired_state: nextDesired } : previous)
+      setNotice(`Maintenance tunnel ${desiredState === 'running' ? 'start' : 'stop'} requested for ${active.node_id}.`)
+    } catch (cause) {
+      if (isCurrent()) setError(cause instanceof Error ? cause.message : 'Could not update maintenance tunnel state')
+    } finally {
+      if (isCurrent()) setBusy(false)
+    }
+  }
+
   async function savePeer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!api || !active) return
     const isSavePeerCurrent = captureSession()
@@ -592,7 +613,7 @@ export function useDashboardController() {
     showJoinToken, setShowJoinToken, search, setSearch, busy, deletingPeerKeys,
     error, setError, notice, setNotice, copied, selected, peerCountLabel,
     filteredPeers, join, refresh, signIn, signInWithGitHub, selectNetwork, openPeer, createNetwork,
-    savePeer, deletePeer, showJoin, openNetworkModal, closeModal, copy, signOut,
+    savePeer, setNodeMaintenance, deletePeer, showJoin, openNetworkModal, closeModal, copy, signOut,
     peerDeletionKey,
   }
 }

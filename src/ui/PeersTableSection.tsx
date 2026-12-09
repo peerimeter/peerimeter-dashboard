@@ -104,6 +104,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
   const [jobsError, setJobsError] = useState('')
   const [selection, setSelection] = useState('latest')
   const [protectionMode, setProtectionMode] = useState<'auto' | AgentUpdateProtectionMode>('auto')
+  const [retainMaintenanceOnSuccess, setRetainMaintenanceOnSuccess] = useState(false)
   const [selectedIDs, setSelectedIDs] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -319,7 +320,8 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     setNotice('')
     try {
       const requestedMode = protectionMode === 'auto' ? undefined : protectionMode
-      const created = await api.createAgentUpdateJobs(networkID, tag, updateIDs, requestedMode)
+      const retainOnSuccess = protectionMode !== 'none' && retainMaintenanceOnSuccess
+      const created = await api.createAgentUpdateJobs(networkID, tag, updateIDs, requestedMode, retainOnSuccess)
       if (!isCurrentAction()) return
       mergeJobs(created)
       setNotice(`Queued ${created.length} update${created.length === 1 ? '' : 's'} for ${tag}.`)
@@ -396,7 +398,7 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     if (isCurrentAction()) setBusy(false)
   }
   return {
-    catalog, catalogError, catalogRefreshing, jobs, jobsError, jobsLoaded, selection, protectionMode, setProtectionMode, selectedIDs, confirming, setConfirming, busy,
+    catalog, catalogError, catalogRefreshing, jobs, jobsError, jobsLoaded, selection, protectionMode, setProtectionMode, retainMaintenanceOnSuccess, setRetainMaintenanceOnSuccess, selectedIDs, confirming, setConfirming, busy,
     actionError, notice, jobByNode, canSelect, canUpdate, isAlreadyOnTarget, updateReason, togglePeer, selectPeerForUpdate,
     changeRelease, submitUpdate, retryJob, releaseMaintenance, retryFailedJobs, refreshCatalog, forceRefreshCatalog,
   }
@@ -511,6 +513,17 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
               <option value="none">Standard (no maintenance tunnel)</option>
             </select>
           </label>
+          {updates.protectionMode !== 'none' && (
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={updates.retainMaintenanceOnSuccess}
+                disabled={updates.busy}
+                onChange={(event) => updates.setRetainMaintenanceOnSuccess(event.target.checked)}
+              />
+              <span>Keep maintenance tunnel running after successful update</span>
+            </label>
+          )}
           <ul>{targetPeers.map((peer) => <li key={peer.node_id}>{peer.name || peer.node_id} <span>{peer.os}/{peer.arch}</span></li>)}</ul>
           {skippedPeers.length > 0 && <p className="update-message" role="status">Already on {targetTag}; skipped: {skippedPeers.map((peer) => peer.name || peer.node_id).join(', ')}.</p>}
           {overTargetLimit && <p className="update-message update-error" role="alert">Select no more than {MAX_AGENT_UPDATE_TARGETS} update targets. Current target count: {targetPeers.length}.</p>}
@@ -635,7 +648,14 @@ function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode,
         <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{displayName}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
         <td><span className="agent-version"><code>{installedVersionValid ? installedVersion : 'Unknown'}</code><small className={`agent-version-state ${versionState === 'Update available' ? 'version-available' : ''}`} title={!installedVersionValid ? 'The reported agent version is missing or invalid.' : undefined}>{versionState}</small>{alreadyOnTarget && <small className="agent-running-state">Already on selected release</small>}{activeJob && isActiveUpdate(activeJob.state) && <small className="agent-running-state">{activeJob.state.replaceAll('_', ' ')}</small>}{!eligible && !alreadyOnTarget && !isActiveUpdate(activeJob?.state) && <small className="agent-ineligible" title={reason}>{peer.managed === true ? reason : 'Not a managed agent'}</small>}</span></td>
         <td><LastActive value={peer.last_active} /></td>
-        <td><code>{peer.tunnel_address ?? '—'}</code></td>
+        <td>
+          <code>{peer.tunnel_address ?? '—'}</code>
+          {peer.maintenance_public_key && (
+            <small className="peer-maint-summary">
+              Maint: <code>{peer.maintenance_tunnel_address ?? 'pending'}</code> · {peer.maintenance_active ? 'Running' : 'Stopped'}
+            </small>
+          )}
+        </td>
         <td><span className="endpoint"><i />{peer.public_endpoint || peer.local_addresses?.[0] || 'No address'}</span></td>
         <td><span className={`peer-status ${online ? 'peer-status-online' : 'peer-status-offline'}`}><i />{online ? 'Online' : 'Offline'}</span></td><td><span className="peer-row-actions">{eligible && <button type="button" className="row-update-action" aria-label={`Update ${displayName}`} title={`Update ${displayName}`} onClick={(event) => { event.stopPropagation(); onUpdatePeer(peer.node_id) }}><Upload size={14} /></button>}<button type="button" className="row-action" aria-label={`Edit ${displayName}`} onClick={(event) => { event.stopPropagation(); onOpenPeer(peer) }}><ChevronRight size={16} /></button></span></td>
       </tr>})}

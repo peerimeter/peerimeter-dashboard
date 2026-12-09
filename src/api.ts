@@ -28,6 +28,8 @@ export type Peer = {
   maintenance_public_key?: string
   maintenance_tunnel_address?: string
   maintenance_bastion?: boolean
+  maintenance_active?: boolean
+  maintenance_desired_state?: 'running' | 'stopped'
 }
 export type AgentReleaseAsset = { os: string; arch: string; name: string; sha256: string }
 export type AgentRelease = { tag: string; published_at: string; assets: AgentReleaseAsset[] }
@@ -62,6 +64,7 @@ export type AgentUpdateJob = {
   requested_by: string
   state: AgentUpdateState
   protection_mode?: AgentUpdateProtectionMode
+  retain_maintenance_on_success?: boolean
   bastion_node_id?: string
   queued_at: string
   updated_at: string
@@ -275,11 +278,12 @@ export class ServiceAPI {
     }
     return result.jobs
   }
-  async createAgentUpdateJobs(networkID: string, releaseTag: string, nodeIDs: string[], protectionMode?: AgentUpdateProtectionMode): Promise<AgentUpdateJob[]> {
-    const payload: { version: 1; release_tag: string; node_ids: string[]; protection_mode?: AgentUpdateProtectionMode } = {
+  async createAgentUpdateJobs(networkID: string, releaseTag: string, nodeIDs: string[], protectionMode?: AgentUpdateProtectionMode, retainMaintenanceOnSuccess?: boolean): Promise<AgentUpdateJob[]> {
+    const payload: { version: 1; release_tag: string; node_ids: string[]; protection_mode?: AgentUpdateProtectionMode; retain_maintenance_on_success?: boolean } = {
       version: 1, release_tag: releaseTag, node_ids: nodeIDs,
     }
     if (protectionMode) payload.protection_mode = protectionMode
+    if (retainMaintenanceOnSuccess) payload.retain_maintenance_on_success = true
     const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates`, {
       method: 'POST', body: JSON.stringify(payload),
     })
@@ -287,6 +291,20 @@ export class ServiceAPI {
       throw new Error('Invalid agent update jobs response')
     }
     return result.jobs
+  }
+  async startNodeMaintenance(networkID: string, nodeID: string): Promise<{ maintenance_desired_state: string }> {
+    const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/nodes/${encodeURIComponent(nodeID)}/maintenance/start`, { method: 'POST' })
+    if (!isRecord(result) || typeof result.maintenance_desired_state !== 'string') {
+      throw new Error('Invalid maintenance start response')
+    }
+    return { maintenance_desired_state: result.maintenance_desired_state }
+  }
+  async stopNodeMaintenance(networkID: string, nodeID: string): Promise<{ maintenance_desired_state: string }> {
+    const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/nodes/${encodeURIComponent(nodeID)}/maintenance/stop`, { method: 'POST' })
+    if (!isRecord(result) || typeof result.maintenance_desired_state !== 'string') {
+      throw new Error('Invalid maintenance stop response')
+    }
+    return { maintenance_desired_state: result.maintenance_desired_state }
   }
   async retryAgentUpdate(networkID: string, jobID: string): Promise<AgentUpdateJob> {
     const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates/${encodeURIComponent(jobID)}/retry`, { method: 'POST' })
