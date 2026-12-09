@@ -614,14 +614,19 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
 }
 
 function AgentUpdateJobs({ jobs, peers, peerNames, jobByNode, busy, onRetry, onReleaseMaintenance, onRetryFailed }: { jobs: AgentUpdateJob[]; peers: Peer[]; peerNames: Record<string, string>; jobByNode: Map<string, AgentUpdateJob>; busy: boolean; onRetry: (id: string) => void; onReleaseMaintenance: (id: string) => void; onRetryFailed: () => void }) {
+  const [showAllJobs, setShowAllJobs] = useState(false)
   if (jobs.length === 0) return null
   const sortedJobs = [...jobs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
+  const visibleJobs = showAllJobs ? sortedJobs : sortedJobs.slice(0, 10)
   const isRetryable = (job: AgentUpdateJob) => isRetryableCurrentJob(job, jobByNode)
   const retryableCount = jobs.filter((job) => isRetryable(job) && (job.state === 'failed' || job.state === 'expired')).length
   return <div className="update-jobs">
-    <div className="update-jobs-heading"><h4>Recent update jobs</h4>{retryableCount > 0 && <button className="button secondary compact" disabled={busy} onClick={onRetryFailed}>Retry failed/expired ({retryableCount})</button>}</div>
+    <div className="update-jobs-heading"><h4>Recent update jobs</h4>
+      {jobs.length > 10 && <button className="button secondary compact" onClick={() => setShowAllJobs((visible) => !visible)}>{showAllJobs ? 'Show recent 10' : `Show all jobs (${jobs.length})`}</button>}
+      {retryableCount > 0 && <button className="button secondary compact" disabled={busy} onClick={onRetryFailed}>Retry failed/expired ({retryableCount})</button>}
+    </div>
     <div className="update-job-list">
-      {sortedJobs.map((job) => {
+      {visibleJobs.map((job) => {
         const peer = peers.find((item) => item.node_id === job.node_id)
         const name = peerNames[job.node_id] || peer?.name || job.node_id
         return <article className="update-job" key={job.id}>
@@ -723,7 +728,7 @@ function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode,
         <td><span className="agent-version"><code>{installedVersionValid ? installedVersion : 'Unknown'}</code><small className={`agent-version-state ${versionState === 'Update available' ? 'version-available' : ''}`} title={!installedVersionValid ? 'The reported agent version is missing or invalid.' : undefined}>{versionState}</small>{alreadyOnTarget && <small className="agent-running-state">Already on selected release</small>}{activeJob && isActiveUpdate(activeJob.state) && <small className="agent-running-state">{activeJob.state.replaceAll('_', ' ')}</small>}{!eligible && !alreadyOnTarget && !isActiveUpdate(activeJob?.state) && <small className="agent-ineligible" title={reason}>{peer.managed === true ? reason : 'Not a managed agent'}</small>}</span></td>
         <td><LastActive value={peer.last_active} /></td>
         <td>
-          <code>{peer.tunnel_address ?? '—'}</code>
+          <code className="peer-tunnel-address">{peer.tunnel_address ?? '—'}</code>
           {peer.maintenance_public_key && (
             <small className="peer-maint-summary">
               Maint: <code>{peer.maintenance_tunnel_address ?? 'pending'}</code> · {peer.maintenance_active ? 'Running' : 'Stopped'}
