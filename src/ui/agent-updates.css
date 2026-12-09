@@ -103,14 +103,16 @@
   margin-top: 13px;
 }
 
-.update-release-select {
+.update-release-select,
+.update-protection-select {
   display: grid;
   gap: 5px;
   color: #a7a0b1;
   font-size: 9px;
 }
 
-.update-release-select select {
+.update-release-select select,
+.update-protection-select select {
   min-width: 245px;
   max-width: 100%;
   padding: 8px 10px;
@@ -123,7 +125,12 @@
   font-size: 10px;
 }
 
-.update-release-select select:focus-visible {
+.update-protection-select select {
+  width: 100%;
+}
+
+.update-release-select select:focus-visible,
+.update-protection-select select:focus-visible {
   border-color: #9d47c5;
   box-shadow: 0 0 0 3px #9d47c51c;
 }
@@ -340,6 +347,50 @@
   margin-top: 6px;
   padding-top: 12px;
   border-top: 1px solid #292436;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c8c1d4;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'] {
+  accent-color: #df58b0;
+  cursor: pointer;
+}
+
+.update-protection-badge {
+  padding: 2px 6px;
+  border: 1px solid #413358;
+  border-radius: 999px;
+  background: #1b1426;
+  color: #d3a6e8;
+  font-size: 8px;
+}
+
+.peer-maint-summary {
+  display: block;
+  margin-top: 3px;
+  color: #9b94a6;
+  font-size: 8px;
+}
+
+.state-maintenance_starting i,
+.state-awaiting_maintenance_handshake i,
+.state-awaiting_main_handshake i {
+  background: #9d47c5;
+}
+
+.state-maintenance_retained i {
+  background: #f0b467;
+}
+
+.state-released i {
+  background: #8bdcc2;
 }
 
 @media (max-width: 680px) {
