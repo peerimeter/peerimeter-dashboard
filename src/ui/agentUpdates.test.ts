@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentUpdateJob } from '../api'
-import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isMaintenanceProtectionReady, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, reconcileAgentUpdateJobs } from './agentUpdates'
+import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isMaintenanceProtectionReady, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, planUpdateWaves, reconcileAgentUpdateJobs } from './agentUpdates'
 
 function job(id: string, state: AgentUpdateJob['state'], updatedAt: string, nodeID = `node-${id}`): AgentUpdateJob {
   return {
@@ -76,5 +76,21 @@ describe('mergeAgentUpdateJobs', () => {
     expect(isMaintenanceProtectionReady(peers, ['worker'])).toBe(true)
     expect(isMaintenanceProtectionReady(peers, ['phone'])).toBe(false)
     expect(isMaintenanceProtectionReady(peers, ['bastion'])).toBe(false)
+  })
+
+  it('plans rolling bastion-first update waves before remaining peers', () => {
+    const peers = [
+      { version: 1, node_id: 'worker-1', public_key: 'k1' },
+      { version: 1, node_id: 'bastion-b', public_key: 'k2', maintenance_bastion: true },
+      { version: 1, node_id: 'worker-2', public_key: 'k3' },
+      { version: 1, node_id: 'bastion-a', public_key: 'k4', maintenance_bastion: true },
+    ]
+    expect(planUpdateWaves(['worker-1', 'bastion-b', 'worker-2', 'bastion-a'], peers)).toEqual([
+      ['bastion-a'],
+      ['bastion-b'],
+      ['worker-1', 'worker-2'],
+    ])
+    expect(planUpdateWaves(['worker-1', 'worker-2'], peers)).toEqual([['worker-1', 'worker-2']])
+    expect(planUpdateWaves([], peers)).toEqual([])
   })
 })

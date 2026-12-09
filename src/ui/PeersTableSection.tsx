@@ -1,7 +1,7 @@
 import { AlertTriangle, Check, ChevronRight, Cpu, Globe2, LoaderCircle, Plus, RefreshCw, Search, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentReleaseCatalog, AgentUpdateJob, AgentUpdateProtectionMode, Network, Peer, ServiceAPI } from '../api'
-import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isMaintenanceProtectionReady, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, reconcileAgentUpdateJobs } from './agentUpdates'
+import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isMaintenanceProtectionReady, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, planUpdateWaves, reconcileAgentUpdateJobs } from './agentUpdates'
 import { compareAgentVersions, isStableReleaseTag } from './agentVersion'
 import { formatDateTime } from './datetime'
 import { shortKey } from './format'
@@ -107,6 +107,15 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
   const [retainMaintenanceOnSuccess, setRetainMaintenanceOnSuccess] = useState(false)
   const [selectedIDs, setSelectedIDs] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
+  const [rollingPlan, setRollingPlan] = useState<{
+    networkID: string
+    releaseTag: string
+    protectionMode?: AgentUpdateProtectionMode
+    retainOnSuccess: boolean
+    activeJobIDs: string[]
+    remainingWaves: string[][]
+  } | null>(null)
+  const rollingDispatchRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
@@ -235,6 +244,8 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     setConfirming(false)
     setActionError('')
     setNotice('')
+    setRollingPlan(null)
+    rollingDispatchRef.current = false
     pendingSuccessRefreshIDs.current.clear()
     mutationJobGenerations.current.clear()
     jobsRef.current = []
@@ -318,13 +329,28 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     setBusy(true)
     setActionError('')
     setNotice('')
+    setRollingPlan(null)
+    rollingDispatchRef.current = false
     try {
       const requestedMode = protectionMode === 'auto' ? undefined : protectionMode
       const retainOnSuccess = protectionMode !== 'none' && retainMaintenanceOnSuccess
-      const created = await api.createAgentUpdateJobs(networkID, tag, updateIDs, requestedMode, retainOnSuccess)
+      const waves = planUpdateWaves(updateIDs, peers)
+      const created = await api.createAgentUpdateJobs(networkID, tag, waves[0], requestedMode, retainOnSuccess)
       if (!isCurrentAction()) return
       mergeJobs(created)
-      setNotice(`Queued ${created.length} update${created.length === 1 ? '' : 's'} for ${tag}.`)
+      if (waves.length > 1) {
+        setRollingPlan({
+          networkID,
+          releaseTag: tag,
+          protectionMode: requestedMode,
+          retainOnSuccess,
+          activeJobIDs: created.map((j) => j.id),
+          remainingWaves: waves.slice(1),
+        })
+        setNotice(`Queued wave 1/${waves.length} (${created.length} peer${created.length === 1 ? '' : 's'}) for ${tag}; remaining waves will start automatically.`)
+      } else {
+        setNotice(`Queued ${created.length} update${created.length === 1 ? '' : 's'} for ${tag}.`)
+      }
       setSelectedIDs([])
       setConfirming(false)
     } catch (cause) {
@@ -374,6 +400,8 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     setBusy(true)
     setActionError('')
     setNotice('')
+    setRollingPlan(null)
+    rollingDispatchRef.current = false
     const retried: AgentUpdateJob[] = []
     let failed = 0
     let skipped = 0
@@ -397,6 +425,44 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     if (failed > 0) setActionError(`${failed} failed or expired update${failed === 1 ? '' : 's'} could not be retried.`)
     if (isCurrentAction()) setBusy(false)
   }
+  useEffect(() => {
+    if (!rollingPlan || rollingPlan.networkID !== networkID || rollingPlan.remainingWaves.length === 0 || rollingDispatchRef.current) return
+    const activeJobs = rollingPlan.activeJobIDs.map((id) => jobs.find((j) => j.id === id))
+    if (activeJobs.some((j) => !j)) return
+    const halted = activeJobs.find((j) => j && ['failed', 'expired', 'rolled_back', 'maintenance_retained', 'released'].includes(j.state))
+    if (halted) {
+      setRollingPlan(null)
+      setActionError(`Rolling update paused: ${halted.node_id} ended in ${halted.state.replaceAll('_', ' ')}.`)
+      return
+    }
+    if (!activeJobs.every((j) => j?.state === 'succeeded')) return
+    rollingDispatchRef.current = true
+    const nextWave = rollingPlan.remainingWaves[0]
+    const restWaves = rollingPlan.remainingWaves.slice(1)
+    const planSnapshot = rollingPlan
+    void (async () => {
+      try {
+        const created = await api.createAgentUpdateJobs(planSnapshot.networkID, planSnapshot.releaseTag, nextWave, planSnapshot.protectionMode, planSnapshot.retainOnSuccess)
+        if (currentNetworkID.current !== planSnapshot.networkID) return
+        mergeJobs(created)
+        if (restWaves.length > 0) {
+          setRollingPlan({ ...planSnapshot, activeJobIDs: created.map((j) => j.id), remainingWaves: restWaves })
+          setNotice(`Queued next rolling wave (${created.length} peer${created.length === 1 ? '' : 's'}) for ${planSnapshot.releaseTag}.`)
+        } else {
+          setRollingPlan(null)
+          setNotice(`Queued final rolling wave (${created.length} peer${created.length === 1 ? '' : 's'}) for ${planSnapshot.releaseTag}.`)
+        }
+      } catch (cause) {
+        if (currentNetworkID.current === planSnapshot.networkID) {
+          setRollingPlan(null)
+          setActionError(cause instanceof Error ? cause.message : 'Could not queue next rolling update wave')
+        }
+      } finally {
+        rollingDispatchRef.current = false
+      }
+    })()
+  }, [api, jobs, networkID, rollingPlan])
+
   return {
     catalog, catalogError, catalogRefreshing, jobs, jobsError, jobsLoaded, selection, protectionMode, setProtectionMode, retainMaintenanceOnSuccess, setRetainMaintenanceOnSuccess, selectedIDs, confirming, setConfirming, busy,
     actionError, notice, jobByNode, canSelect, canUpdate, isAlreadyOnTarget, updateReason, togglePeer, selectPeerForUpdate,
@@ -529,6 +595,11 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
           )}
           <ul>{targetPeers.map((peer) => <li key={peer.node_id}>{peer.name || peer.node_id} <span>{peer.os}/{peer.arch}</span></li>)}</ul>
           {skippedPeers.length > 0 && <p className="update-message" role="status">Already on {targetTag}; skipped: {skippedPeers.map((peer) => peer.name || peer.node_id).join(', ')}.</p>}
+          {(() => {
+            const waves = planUpdateWaves(targetPeers.map((peer) => peer.node_id), peers)
+            if (waves.length <= 1) return null
+            return <p className="update-message" role="status">Rolling bastion order: {waves.map((wave, i) => `Wave ${i + 1}: ${wave.length === 1 ? (peerNames[wave[0]] || wave[0]) : `${wave.length} peers`}`).join(' → ')}</p>
+          })()}
           {overTargetLimit && <p className="update-message update-error" role="alert">Select no more than {MAX_AGENT_UPDATE_TARGETS} update targets. Current target count: {targetPeers.length}.</p>}
           {updates.actionError && <p className="update-message update-error" role="alert">{updates.actionError}</p>}
           <div className="update-confirm-actions"><button className="button secondary" disabled={updates.busy} onClick={() => updates.setConfirming(false)}>Cancel</button>
@@ -648,7 +719,7 @@ function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode,
           }}
         >
         <td><input aria-label={`Select ${displayName} for agent update`} type="checkbox" checked={selectedIDs.includes(peer.node_id)} disabled={!selectable} title={reason || `Update ${displayName}`} onClick={(event) => event.stopPropagation()} onChange={() => onTogglePeer(peer.node_id)} /></td>
-        <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{displayName}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
+        <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{displayName}{peer.maintenance_bastion && <span className="peer-bastion-badge">Bastion</span>}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
         <td><span className="agent-version"><code>{installedVersionValid ? installedVersion : 'Unknown'}</code><small className={`agent-version-state ${versionState === 'Update available' ? 'version-available' : ''}`} title={!installedVersionValid ? 'The reported agent version is missing or invalid.' : undefined}>{versionState}</small>{alreadyOnTarget && <small className="agent-running-state">Already on selected release</small>}{activeJob && isActiveUpdate(activeJob.state) && <small className="agent-running-state">{activeJob.state.replaceAll('_', ' ')}</small>}{!eligible && !alreadyOnTarget && !isActiveUpdate(activeJob?.state) && <small className="agent-ineligible" title={reason}>{peer.managed === true ? reason : 'Not a managed agent'}</small>}</span></td>
         <td><LastActive value={peer.last_active} /></td>
         <td>

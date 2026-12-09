@@ -32,6 +32,17 @@ export function isMaintenanceProtectionReady(peers: Peer[], targetNodeIDs: strin
   })
 }
 
+export function planUpdateWaves(targetNodeIDs: string[], peers: Peer[]): string[][] {
+  if (targetNodeIDs.length === 0) return []
+  const peerByID = new Map(peers.map((peer) => [peer.node_id, peer]))
+  const bastions = targetNodeIDs.filter((id) => Boolean(peerByID.get(id)?.maintenance_bastion)).sort()
+  const bastionSet = new Set(bastions)
+  const workers = targetNodeIDs.filter((id) => !bastionSet.has(id))
+  const waves: string[][] = bastions.map((id) => [id])
+  if (workers.length > 0) waves.push(workers)
+  return waves
+}
+
 export function isAgentUpdateTargetSatisfied(installedVersion: string | undefined, targetTag: string | undefined, latestJob: AgentUpdateJob | undefined, awaitingPeerRefresh: boolean): boolean {
   if (!targetTag) return false
   const installedComparison = installedVersion ? compareAgentVersions(installedVersion, targetTag) : null
