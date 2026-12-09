@@ -226,6 +226,7 @@
   margin: 0;
   color: #ffa9b4;
   font-size: 9px;
+  overflow-wrap: anywhere;
 }
 
 .update-state {
