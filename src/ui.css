@@ -155,7 +155,7 @@ html,body{overflow-x:clip}
 /* Unified custom checkboxes matching the dark dashboard theme */
 .form-stack label.checkbox-row{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:500;color:#c8c1d4;cursor:pointer}
 .form-stack input[type='checkbox']{width:16px;height:16px;padding:0}
-input[type='checkbox']{position:relative;appearance:none;-webkit-appearance:none;flex:0 0 auto;width:16px;height:16px;margin:0;padding:0;border:1.5px solid #443a56;border-radius:5px;background:#0c0a12;cursor:pointer;vertical-align:middle;transition:border-color .15s,background-color .15s,box-shadow .15s}
+input[type='checkbox']{position:relative;appearance:none;-webkit-appearance:none;flex:0 0 auto;width:16px;height:16px;margin:0;padding:0;border:1.5px solid #75698f;border-radius:5px;background:#0c0a12;cursor:pointer;vertical-align:middle;transition:border-color .15s,background-color .15s,box-shadow .15s}
 input[type='checkbox']:hover:not(:disabled){border-color:#9d47c5;background:#171222}
 input[type='checkbox']:checked{border-color:#df58b0;background:linear-gradient(135deg,#e6278b,#8736db);box-shadow:0 0 10px #b8247038}
 input[type='checkbox']:checked::after{content:'';position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -166,7 +166,7 @@ input[type='checkbox']:disabled{opacity:.42;cursor:not-allowed;border-color:#2c2
 .peer-maint-cell{display:inline-grid;justify-items:start;gap:3px}
 .peer-maint-state{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:600;white-space:nowrap}
 .peer-maint-state i{width:6px;height:6px;flex:0 0 6px;border-radius:50%}
-.peer-maint-unconfigured .peer-maint-state{color:#7d768c}
+.peer-maint-unconfigured .peer-maint-state{color:#9891a7}
 .peer-maint-unconfigured .peer-maint-state i{background:#5c566b}
 .peer-maint-configured .peer-maint-address{color:#f3c98b}
 .peer-maint-configured .peer-maint-state{color:#f0b467}
