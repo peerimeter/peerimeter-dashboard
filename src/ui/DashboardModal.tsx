@@ -237,7 +237,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         <button
           type="button"
           className="button secondary"
-          disabled={busy || deletingPeer || (active.maintenance_active !== true && active.maintenance_desired_state !== 'running')}
+          disabled={busy || deletingPeer || (active.maintenance_active === false && active.maintenance_desired_state !== 'running')}
           onClick={onStopMaintenance}
         >
           Stop maintenance

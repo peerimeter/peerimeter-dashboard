@@ -13,6 +13,8 @@ export function AgentUpdateLogsModal({
   peerNames,
   jobByNode,
   busy,
+  actionError,
+  notice,
   onRetry,
   onReleaseMaintenance,
   onRetryFailed,
@@ -23,6 +25,8 @@ export function AgentUpdateLogsModal({
   peerNames: Record<string, string>
   jobByNode: Map<string, AgentUpdateJob>
   busy: boolean
+  actionError?: string
+  notice?: string
   onRetry: (id: string) => void
   onReleaseMaintenance: (id: string) => void
   onRetryFailed: () => void
@@ -43,11 +47,22 @@ export function AgentUpdateLogsModal({
   }, [page, clampedPage])
 
   useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const dialog = dialogRef.current
+    const firstFocusable = dialog?.querySelector<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    )
+    firstFocusable?.focus()
+    return () => {
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [])
+
+  useEffect(() => {
     const dialog = dialogRef.current
     const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>(
       'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
     ) ?? [])
-    focusable()[0]?.focus()
     function keepFocusInDialog(event: KeyboardEvent) {
       if (event.key === 'Escape') { onClose(); return }
       if (event.key !== 'Tab') return
@@ -80,6 +95,8 @@ export function AgentUpdateLogsModal({
           </div>
         </header>
         <div className="modal-body audit-body">
+          {actionError && <p className="update-message update-error" role="alert">{actionError}</p>}
+          {notice && <p className="update-message update-success" role="status">{notice}</p>}
           {sortedJobs.length === 0 ? (
             <p className="no-results">No agent update jobs were recorded for this network.</p>
           ) : (

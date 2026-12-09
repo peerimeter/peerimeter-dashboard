@@ -579,6 +579,8 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
         peerNames={peerNames}
         jobByNode={updates.jobByNode}
         busy={updates.busy || !updates.jobsLoaded}
+        actionError={updates.actionError}
+        notice={updates.notice}
         onRetry={updates.retryJob}
         onReleaseMaintenance={updates.releaseMaintenance}
         onRetryFailed={updates.retryFailedJobs}
