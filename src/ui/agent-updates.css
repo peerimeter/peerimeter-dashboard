@@ -4,15 +4,6 @@
   text-align: center;
 }
 
-.peer-table input[type='checkbox'] {
-  accent-color: #df58b0;
-  cursor: pointer;
-}
-
-.peer-table input[type='checkbox']:disabled {
-  cursor: not-allowed;
-}
-
 .agent-version {
   display: grid;
   justify-items: start;
@@ -355,12 +346,7 @@
   align-items: center;
   gap: 8px;
   color: #c8c1d4;
-  font-size: 10px;
-  cursor: pointer;
-}
-
-.checkbox-row input[type='checkbox'] {
-  accent-color: #df58b0;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -370,13 +356,6 @@
   border-radius: 999px;
   background: #1b1426;
   color: #d3a6e8;
-  font-size: 8px;
-}
-
-.peer-maint-summary {
-  display: block;
-  margin-top: 3px;
-  color: #9b94a6;
   font-size: 8px;
 }
 

@@ -68,7 +68,7 @@ td{font-size:12px}
 .collapse-heading:hover{color:#f3d9f0}
 .peer-health-card:has(.collapse-heading[aria-expanded="false"]) .card-heading{border-bottom:0}
 .peer-health-card .card-heading:has(.collapse-heading[aria-expanded="false"]) .health-legend{display:none}
-@media(min-width:681px){.app-shell:has(.sidebar.collapsed) .main-panel{width:calc(100% - 68px);margin-left:68px}}
+@media(min-width:681px){.app-shell:has(.sidebar.collapsed) .main-panel{width:calc(100% - 68px);max-width:calc(100% - 68px);margin-left:68px}}
 @media(max-width:900px){.sidebar.collapsed{width:68px}}
 @media(max-width:680px){.sidebar.collapsed{width:100%;height:auto}.sidebar.collapsed .sidebar-brand-row{justify-content:space-between}.sidebar.collapsed .sidebar-brand-row>.brand{padding:0 3px 12px}.sidebar.collapsed .sidebar-toggle{margin-bottom:12px}.sidebar.collapsed .network-label,.sidebar.collapsed .network-list,.sidebar.collapsed .sidebar-bottom{display:none}.sidebar.collapsed .sidebar-brand-row>.brand>span:last-child{display:block}}
 
@@ -80,13 +80,14 @@ td{font-size:12px}
 .peer-facts code{overflow-wrap:anywhere;text-align:right}
 @media(max-width:680px){
   .peer-table{table-layout:fixed}
-  .peer-table th:nth-child(3),.peer-table td:nth-child(3),
   .peer-table th:nth-child(4),.peer-table td:nth-child(4),
-  .peer-table th:nth-child(6),.peer-table td:nth-child(6){display:none}
-  .peer-table th:nth-child(2){width:29%}
-  .peer-table th:nth-child(5){width:21%}
-  .peer-table th:nth-child(7){width:26%}
-  .peer-table th:nth-child(8){width:12%}
+  .peer-table th:nth-child(5),.peer-table td:nth-child(5),
+  .peer-table th:nth-child(7),.peer-table td:nth-child(7),
+  .peer-table th:nth-child(8),.peer-table td:nth-child(8){display:none}
+  .peer-table th:nth-child(2){width:30%}
+  .peer-table th:nth-child(3){width:24%}
+  .peer-table th:nth-child(6){width:24%}
+  .peer-table th:nth-child(9){width:12%}
   .peer-table th:first-child,.peer-table td:first-child{width:28px}
   .peer-table th,.peer-table td{padding-right:4px;padding-left:4px}
   .peer-table .peer-avatar{display:none}
@@ -94,10 +95,8 @@ td{font-size:12px}
   .peer-table .peer-name b{max-width:100%;font-size:11px}
   .peer-table .peer-name small{display:none}
   .peer-table .peer-status{gap:4px;font-size:10px}
-  .peer-table td:nth-child(4){font-size:10px;white-space:normal}
-  .peer-table td:nth-child(5) code{font-size:10px;overflow-wrap:anywhere}
-  .peer-table td:nth-child(5)>.peer-tunnel-address{display:block;min-width:0;word-break:break-word}
-  .peer-table td:nth-child(5)>.peer-maint-summary{display:block;overflow-wrap:anywhere;line-height:1.4}
+  .peer-table td:nth-child(6) code{font-size:10px;overflow-wrap:anywhere}
+  .peer-table td:nth-child(6)>.peer-tunnel-address{display:block;min-width:0;word-break:break-word}
   .peer-table .row-action{width:26px;height:30px}
   .peer-facts span{align-items:flex-start;flex-direction:column;gap:2px}
   .peer-facts code{text-align:left}
@@ -120,7 +119,7 @@ td{font-size:12px}
 .cli-network-picker{display:grid;gap:8px;margin:0;padding:14px;border:1px solid #332d41;border-radius:9px}
 .cli-network-picker legend{padding:0 5px;color:#d9d4e1;font-size:11px;font-weight:650}
 .cli-network-option{display:flex!important;grid-template-columns:none!important;align-items:center;gap:10px!important;padding:10px;border:1px solid #2b2638;border-radius:8px;background:#0e0c14}
-.cli-network-option input{width:15px!important;height:15px;accent-color:#c03bad}
+.cli-network-option input{flex:0 0 auto}
 .cli-network-option span,.cli-network-option b,.cli-network-option small{display:block}
 .cli-network-option b{font-size:12px}.cli-network-option small{margin-top:4px;color:#898297;font-size:10px}
 .cli-access-actions{display:flex;justify-content:flex-end;gap:9px}
@@ -140,3 +139,38 @@ td{font-size:12px}
 .cli-revoked-label{color:#b4adbf;font-size:11px}
 .cli-credentials-empty{display:flex;align-items:center;gap:10px;padding:22px;border:1px dashed #383247;border-radius:10px;color:#9690a8;font-size:12px}
 @media(max-width:680px){.cli-access-card{padding:24px 20px}.cli-credentials-panel{margin:24px auto;padding:0 16px}.cli-credential-row{align-items:flex-start;flex-wrap:wrap}.cli-credential-row>.button{margin-left:49px}.cli-credentials-heading{align-items:center}.cli-credentials-actions{flex-wrap:wrap;justify-content:flex-end}}
+
+/* Prevent horizontal overflow and zoom-out right-side gap on foldable/tablet screens with open sidebar */
+html,body{overflow-x:clip}
+.app-shell{width:100%;overflow-x:clip}
+.main-panel{min-width:0;max-width:calc(100% - 248px)}
+.breadcrumbs{min-width:0;overflow:hidden}
+.breadcrumbs strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-heading{flex-wrap:wrap}
+.content-card{overflow:clip}
+.table-wrap{position:relative}
+@media(max-width:900px){.main-panel{max-width:calc(100% - 210px)}}
+@media(max-width:680px){.main-panel{max-width:100%}}
+
+/* Unified custom checkboxes matching the dark dashboard theme */
+.form-stack label.checkbox-row{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:500;color:#c8c1d4;cursor:pointer}
+.form-stack input[type='checkbox']{width:16px;height:16px;padding:0}
+input[type='checkbox']{position:relative;appearance:none;-webkit-appearance:none;flex:0 0 auto;width:16px;height:16px;margin:0;padding:0;border:1.5px solid #443a56;border-radius:5px;background:#0c0a12;cursor:pointer;vertical-align:middle;transition:border-color .15s,background-color .15s,box-shadow .15s}
+input[type='checkbox']:hover:not(:disabled){border-color:#9d47c5;background:#171222}
+input[type='checkbox']:checked{border-color:#df58b0;background:linear-gradient(135deg,#e6278b,#8736db);box-shadow:0 0 10px #b8247038}
+input[type='checkbox']:checked::after{content:'';position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+input[type='checkbox']:disabled{opacity:.42;cursor:not-allowed;border-color:#2c2638;background:#0f0d16}
+@media(forced-colors:active){input[type='checkbox']{appearance:auto;-webkit-appearance:auto}input[type='checkbox']:checked::after{display:none}}
+
+/* Maintenance address column states */
+.peer-maint-cell{display:inline-grid;justify-items:start;gap:3px}
+.peer-maint-state{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:600;white-space:nowrap}
+.peer-maint-state i{width:6px;height:6px;flex:0 0 6px;border-radius:50%}
+.peer-maint-unconfigured .peer-maint-state{color:#7d768c}
+.peer-maint-unconfigured .peer-maint-state i{background:#5c566b}
+.peer-maint-configured .peer-maint-address{color:#f3c98b}
+.peer-maint-configured .peer-maint-state{color:#f0b467}
+.peer-maint-configured .peer-maint-state i{background:#f0b467;box-shadow:0 0 6px #f0b46766}
+.peer-maint-running .peer-maint-address{color:#8ce4bf}
+.peer-maint-running .peer-maint-state{color:#8ce4bf}
+.peer-maint-running .peer-maint-state i{background:var(--green);box-shadow:0 0 8px #53d9aa80}
