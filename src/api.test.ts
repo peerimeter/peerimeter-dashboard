@@ -152,6 +152,23 @@ describe('ServiceAPI', () => {
     expect(fetcher).toHaveBeenCalledWith('https://service.example.com/api/v1/networks/mesh/agent-updates/opaque-job/retry', expect.objectContaining({ method: 'POST' }))
   })
 
+  it('releases a retained maintenance tunnel and parses handshake telemetry', async () => {
+    const job = {
+      version: 1, id: 'opaque-job', network_id: 'mesh', node_id: 'node-1', release_tag: 'v1.2.0',
+      os: 'linux', arch: 'amd64', artifact_sha256: `sha256:${'a'.repeat(64)}`, requested_by: 'admin',
+      state: 'released', protection_mode: 'maintenance_tunnel', bastion_node_id: 'bastion',
+      maintenance_last_handshake_at: '2026-12-01T00:01:00Z',
+      queued_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:02:00Z', expires_at: '2026-12-02T00:00:00Z',
+    }
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(job), { status: 200 }))
+    vi.stubGlobal('fetch', fetcher)
+    const released = await new ServiceAPI('https://service.example.com', 'key').releaseMaintenanceTunnel('mesh', 'opaque-job')
+    expect(released.state).toBe('released')
+    expect(released.protection_mode).toBe('maintenance_tunnel')
+    expect(released.maintenance_last_handshake_at).toBe('2026-12-01T00:01:00Z')
+    expect(fetcher).toHaveBeenCalledWith('https://service.example.com/api/v1/networks/mesh/agent-updates/opaque-job/release-maintenance', expect.objectContaining({ method: 'POST' }))
+  })
+
   it('requests endpoint audit events newest first with a before cursor', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: 1, events: [], next_before: 40, until: 100, more: true }), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)

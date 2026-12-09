@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentUpdateJob } from '../api'
-import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, reconcileAgentUpdateJobs } from './agentUpdates'
+import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isMaintenanceProtectionReady, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, reconcileAgentUpdateJobs } from './agentUpdates'
 
 function job(id: string, state: AgentUpdateJob['state'], updatedAt: string, nodeID = `node-${id}`): AgentUpdateJob {
   return {
@@ -65,5 +65,16 @@ describe('mergeAgentUpdateJobs', () => {
     expect(isAgentUpdateTargetCountValid(MAX_AGENT_UPDATE_TARGETS)).toBe(true)
     expect(isAgentUpdateTargetCountValid(MAX_AGENT_UPDATE_TARGETS + 1)).toBe(false)
     expect(isAgentUpdateTargetCountValid(0)).toBe(false)
+  })
+
+  it('detects maintenance protection readiness from desktop peers and bastion', () => {
+    const peers = [
+      { version: 1, node_id: 'bastion', public_key: 'k1', os: 'linux', maintenance_public_key: 'mk1', maintenance_bastion: true },
+      { version: 1, node_id: 'worker', public_key: 'k2', os: 'linux', maintenance_public_key: 'mk2' },
+      { version: 1, node_id: 'phone', public_key: 'k3', os: 'android' },
+    ]
+    expect(isMaintenanceProtectionReady(peers, ['worker'])).toBe(true)
+    expect(isMaintenanceProtectionReady(peers, ['phone'])).toBe(false)
+    expect(isMaintenanceProtectionReady(peers, ['bastion'])).toBe(false)
   })
 })
