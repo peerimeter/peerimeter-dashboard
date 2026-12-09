@@ -1,4 +1,4 @@
-export type Network = { version: number; id: string; name: string; cidr: string }
+export type Network = { version: number; id: string; name: string; cidr: string; kind?: 'mesh' | 'maintenance'; parent_network_id?: string }
 export type PeerIPv6Status = { primary_interface: boolean; global: boolean }
 export type Peer = {
   version: number
@@ -25,11 +25,31 @@ export type Peer = {
   managed?: boolean
   agent_update_supported?: boolean
   auth_type?: 'enrollment_token' | 'cli_credential'
+  maintenance_public_key?: string
+  maintenance_tunnel_address?: string
+  maintenance_bastion?: boolean
 }
 export type AgentReleaseAsset = { os: string; arch: string; name: string; sha256: string }
 export type AgentRelease = { tag: string; published_at: string; assets: AgentReleaseAsset[] }
 export type AgentReleaseCatalog = { version: 1; latest_tag: string; fetched_at?: string; stale: boolean; available: boolean; releases: AgentRelease[]; error?: string }
-export type AgentUpdateState = 'queued' | 'waiting_for_agent' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'succeeded' | 'failed' | 'expired' | 'rolled_back' | 'recovered'
+export type AgentUpdateProtectionMode = 'none' | 'maintenance_tunnel'
+export type AgentUpdateState =
+  | 'queued'
+  | 'waiting_for_agent'
+  | 'maintenance_starting'
+  | 'awaiting_maintenance_handshake'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'restarting'
+  | 'awaiting_main_handshake'
+  | 'maintenance_retained'
+  | 'released'
+  | 'succeeded'
+  | 'failed'
+  | 'expired'
+  | 'rolled_back'
+  | 'recovered'
 export type AgentUpdateJob = {
   id: string
   version: 1
@@ -41,10 +61,14 @@ export type AgentUpdateJob = {
   artifact_sha256: string
   requested_by: string
   state: AgentUpdateState
+  protection_mode?: AgentUpdateProtectionMode
+  bastion_node_id?: string
   queued_at: string
   updated_at: string
   expires_at: string
   claimed_at?: string
+  maintenance_last_handshake_at?: string
+  main_last_handshake_at?: string
   safe_error?: string
   result_version?: string
 }
@@ -72,7 +96,7 @@ export type EndpointAuditPage = { version: number; events: EndpointAuditEvent[];
 export type EndpointAuditOptions = { after?: number; before?: number; until?: number; order?: 'asc' | 'desc'; signal?: AbortSignal }
 export type AuthSession = { username: string; auth_method: 'api_key' | 'github'; expires_at?: number }
 export type PeerConfig = { version: number; name?: string; notes?: string; mtu?: number; keepalive?: number; [key: string]: unknown }
-export type NodeSettingsPatch = { tunnel_address?: string; mtu?: number; keepalive?: number }
+export type NodeSettingsPatch = { tunnel_address?: string; mtu?: number; keepalive?: number; maintenance_bastion?: boolean }
 export type CLIAuthorization = {
   request_id: string
   status: string
@@ -251,9 +275,13 @@ export class ServiceAPI {
     }
     return result.jobs
   }
-  async createAgentUpdateJobs(networkID: string, releaseTag: string, nodeIDs: string[]): Promise<AgentUpdateJob[]> {
+  async createAgentUpdateJobs(networkID: string, releaseTag: string, nodeIDs: string[], protectionMode?: AgentUpdateProtectionMode): Promise<AgentUpdateJob[]> {
+    const payload: { version: 1; release_tag: string; node_ids: string[]; protection_mode?: AgentUpdateProtectionMode } = {
+      version: 1, release_tag: releaseTag, node_ids: nodeIDs,
+    }
+    if (protectionMode) payload.protection_mode = protectionMode
     const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates`, {
-      method: 'POST', body: JSON.stringify({ version: 1, release_tag: releaseTag, node_ids: nodeIDs }),
+      method: 'POST', body: JSON.stringify(payload),
     })
     if (!isRecord(result) || result.version !== 1 || !Array.isArray(result.jobs) || !result.jobs.every(isAgentUpdateJob)) {
       throw new Error('Invalid agent update jobs response')
@@ -262,6 +290,11 @@ export class ServiceAPI {
   }
   async retryAgentUpdate(networkID: string, jobID: string): Promise<AgentUpdateJob> {
     const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates/${encodeURIComponent(jobID)}/retry`, { method: 'POST' })
+    if (!isAgentUpdateJob(result)) throw new Error('Invalid agent update job response')
+    return result
+  }
+  async releaseMaintenanceTunnel(networkID: string, jobID: string): Promise<AgentUpdateJob> {
+    const result = await this.requestJSON<unknown>(`/api/v1/networks/${encodeURIComponent(networkID)}/agent-updates/${encodeURIComponent(jobID)}/release-maintenance`, { method: 'POST' })
     if (!isAgentUpdateJob(result)) throw new Error('Invalid agent update job response')
     return result
   }
@@ -336,7 +369,24 @@ function isTimestamp(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value))
 }
 
-const agentUpdateStates: AgentUpdateState[] = ['queued', 'waiting_for_agent', 'downloading', 'verifying', 'installing', 'restarting', 'succeeded', 'failed', 'expired', 'rolled_back', 'recovered']
+const agentUpdateStates: AgentUpdateState[] = [
+  'queued',
+  'waiting_for_agent',
+  'maintenance_starting',
+  'awaiting_maintenance_handshake',
+  'downloading',
+  'verifying',
+  'installing',
+  'restarting',
+  'awaiting_main_handshake',
+  'maintenance_retained',
+  'released',
+  'succeeded',
+  'failed',
+  'expired',
+  'rolled_back',
+  'recovered',
+]
 
 function isStableAgentReleaseTag(value: unknown): value is string {
   return typeof value === 'string' && /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)
@@ -354,6 +404,10 @@ function isAgentUpdateJob(value: unknown): value is AgentUpdateJob {
     typeof value.artifact_sha256 === 'string' && /^sha256:[a-f0-9]{64}$/.test(value.artifact_sha256) && typeof value.requested_by === 'string' &&
     agentUpdateStates.includes(value.state as AgentUpdateState) && isTimestamp(value.queued_at) && isTimestamp(value.updated_at) && isTimestamp(value.expires_at) &&
     (value.claimed_at === undefined || isTimestamp(value.claimed_at)) &&
+    (value.maintenance_last_handshake_at === undefined || isTimestamp(value.maintenance_last_handshake_at)) &&
+    (value.main_last_handshake_at === undefined || isTimestamp(value.main_last_handshake_at)) &&
+    (value.protection_mode === undefined || value.protection_mode === 'none' || value.protection_mode === 'maintenance_tunnel') &&
+    (value.bastion_node_id === undefined || typeof value.bastion_node_id === 'string') &&
     (value.safe_error === undefined || typeof value.safe_error === 'string')
 }
 

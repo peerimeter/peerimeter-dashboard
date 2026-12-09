@@ -190,6 +190,16 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         placeholder="25"
       />
     </label>
+    <label className="checkbox-row">
+      <input
+        name="maintenance_bastion"
+        type="checkbox"
+        key={`bastion-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
+        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        defaultChecked={Boolean(active.maintenance_bastion)}
+      />
+      <span>Maintenance bastion (always-on admin peer for update handshake verification)</span>
+    </label>
     <div className="peer-facts">
       <span>Agent version <code>{active.agent_cli_version || '—'}</code></span>
       <span>Join auth type <code>{active.auth_type === 'cli_credential' ? 'CLI credential' : active.auth_type === 'enrollment_token' ? 'Enrollment token' : '—'}</code></span>

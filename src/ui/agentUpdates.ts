@@ -1,4 +1,4 @@
-import type { AgentUpdateJob } from '../api'
+import type { AgentUpdateJob, Peer } from '../api'
 import { compareAgentVersions } from './agentVersion'
 
 export const MAX_AGENT_UPDATE_TARGETS = 64
@@ -18,7 +18,18 @@ export function reconcileAgentUpdateJobs(current: AgentUpdateJob[], snapshot: Ag
 
 export function isRetryableCurrentJob(job: AgentUpdateJob, latestByNode: Map<string, AgentUpdateJob>): boolean {
   const currentJob = latestByNode.get(job.node_id)
-  return currentJob?.id === job.id && (currentJob.state === 'failed' || currentJob.state === 'expired')
+  return currentJob?.id === job.id && (currentJob.state === 'failed' || currentJob.state === 'expired' || currentJob.state === 'rolled_back' || currentJob.state === 'released')
+}
+
+export function isMaintenanceProtectionReady(peers: Peer[], targetNodeIDs: string[]): boolean {
+  const targetSet = new Set(targetNodeIDs)
+  const hasBastion = peers.some((peer) => Boolean(peer.maintenance_bastion) && Boolean(peer.maintenance_public_key) && !targetSet.has(peer.node_id))
+  if (!hasBastion) return false
+  return targetNodeIDs.every((id) => {
+    const peer = peers.find((item) => item.node_id === id)
+    const os = peer?.os?.trim().toLowerCase()
+    return Boolean(peer && (os === 'linux' || os === 'darwin' || os === 'windows') && peer.maintenance_public_key)
+  })
 }
 
 export function isAgentUpdateTargetSatisfied(installedVersion: string | undefined, targetTag: string | undefined, latestJob: AgentUpdateJob | undefined, awaitingPeerRefresh: boolean): boolean {

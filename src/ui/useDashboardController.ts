@@ -399,9 +399,13 @@ export function useDashboardController() {
     const tunnelAddress = String(form.get('tunnel_address') ?? '').trim()
     const mtuRaw = String(form.get('mtu') ?? '').trim()
     const keepaliveRaw = String(form.get('keepalive') ?? '').trim()
-    const settingsPatch: { tunnel_address?: string; mtu?: number; keepalive?: number } = {}
+    const maintenanceBastion = form.get('maintenance_bastion') === 'on'
+    const settingsPatch: { tunnel_address?: string; mtu?: number; keepalive?: number; maintenance_bastion?: boolean } = {}
     if (tunnelAddress && tunnelAddress !== (active.tunnel_address ?? '')) {
       settingsPatch.tunnel_address = tunnelAddress
+    }
+    if (maintenanceBastion !== Boolean(active.maintenance_bastion)) {
+      settingsPatch.maintenance_bastion = maintenanceBastion
     }
     if (mtuRaw === '' && peerConfig.mtu !== undefined) {
       setError('MTU cannot be cleared once configured')
@@ -454,7 +458,7 @@ export function useDashboardController() {
       peerNameEditID.current = { ...peerNameEditID.current, [active.node_id]: (peerNameEditID.current[active.node_id] ?? 0) + 1 }
       setPeerConfig(nextConfig)
       setPeerNames((previous) => ({ ...previous, [active.node_id]: String(nextConfig.name) }))
-      if (settingsPatch.tunnel_address !== undefined) {
+      if (settingsPatch.tunnel_address !== undefined || settingsPatch.maintenance_bastion !== undefined) {
         const isPeerRefreshCurrent = beginRequest(peerLoadID, sessionID)
         const updatedPeers = await api.peers(selectedID)
         if (!isPeerRefreshCurrent()) return
