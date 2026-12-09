@@ -410,11 +410,13 @@ function isActiveUpdate(status?: AgentUpdateJob['state']): boolean {
     'waiting_for_agent',
     'maintenance_starting',
     'awaiting_maintenance_handshake',
+    'awaiting_maintenance_ssh',
     'downloading',
     'verifying',
     'installing',
     'restarting',
     'awaiting_main_handshake',
+    'awaiting_main_ssh',
     'maintenance_retained',
   ].includes(status)
 }
@@ -510,6 +512,7 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
             <select aria-label="Protection mode" value={updates.protectionMode} disabled={updates.busy} onChange={(event) => updates.setProtectionMode(event.target.value as 'auto' | AgentUpdateProtectionMode)}>
               <option value="auto">Auto ({isMaintenanceProtectionReady(peers, targetPeers.map((peer) => peer.node_id)) ? 'maintenance tunnel ready' : 'standard'})</option>
               <option value="maintenance_tunnel">Maintenance tunnel (require)</option>
+              <option value="maintenance_ssh">Maintenance tunnel + manual SSH confirm</option>
               <option value="none">Standard (no maintenance tunnel)</option>
             </select>
           </label>
