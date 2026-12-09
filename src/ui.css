@@ -72,32 +72,21 @@ td{font-size:12px}
 @media(max-width:900px){.sidebar.collapsed{width:68px}}
 @media(max-width:680px){.sidebar.collapsed{width:100%;height:auto}.sidebar.collapsed .sidebar-brand-row{justify-content:space-between}.sidebar.collapsed .sidebar-brand-row>.brand{padding:0 3px 12px}.sidebar.collapsed .sidebar-toggle{margin-bottom:12px}.sidebar.collapsed .network-label,.sidebar.collapsed .network-list,.sidebar.collapsed .sidebar-bottom{display:none}.sidebar.collapsed .sidebar-brand-row>.brand>span:last-child{display:block}}
 
-/* Narrow tables hide version, last sync, and endpoint to preserve space for status and actions. */
+/* Narrow viewports scroll the peer table horizontally instead of hiding columns. */
 :where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid #e185ce;outline-offset:2px}
 .peer-table tr[tabindex="0"]:focus-visible{outline-offset:-2px}
 .peer-detail-card>div:last-child{min-width:0}
 .peer-detail-card small{overflow-wrap:anywhere}
 .peer-facts code{overflow-wrap:anywhere;text-align:right}
 @media(max-width:680px){
-  .peer-table{table-layout:fixed}
-  .peer-table th:nth-child(4),.peer-table td:nth-child(4),
-  .peer-table th:nth-child(5),.peer-table td:nth-child(5),
-  .peer-table th:nth-child(7),.peer-table td:nth-child(7),
-  .peer-table th:nth-child(8),.peer-table td:nth-child(8){display:none}
-  .peer-table th:nth-child(2){width:30%}
-  .peer-table th:nth-child(3){width:24%}
-  .peer-table th:nth-child(6){width:24%}
-  .peer-table th:nth-child(9){width:12%}
-  .peer-table th:first-child,.peer-table td:first-child{width:28px}
-  .peer-table th,.peer-table td{padding-right:4px;padding-left:4px}
+  .peer-table{min-width:760px;table-layout:auto}
+  .peer-table th,.peer-table td{white-space:nowrap}
   .peer-table .peer-avatar{display:none}
   .peer-table .peer-name>span:last-child{min-width:0}
   .peer-table .peer-name b{max-width:100%;font-size:11px}
   .peer-table .peer-name small{display:none}
-  .peer-table .peer-status{gap:4px;font-size:10px}
-  .peer-table td:nth-child(6) code{font-size:10px;overflow-wrap:anywhere}
-  .peer-table td:nth-child(6)>.peer-tunnel-address{display:block;min-width:0;word-break:break-word}
-  .peer-table .row-action{width:26px;height:30px}
+  .peer-table .peer-status{gap:4px;font-size:11px}
+  .peer-table .row-action{width:28px;height:30px}
   .peer-facts span{align-items:flex-start;flex-direction:column;gap:2px}
   .peer-facts code{text-align:left}
 }
@@ -148,7 +137,7 @@ html,body{overflow-x:clip}
 .breadcrumbs strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card-heading{flex-wrap:wrap}
 .content-card{overflow:clip}
-.table-wrap{position:relative}
+.table-wrap{position:relative;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 @media(max-width:900px){.main-panel{max-width:calc(100% - 210px)}}
 @media(max-width:680px){.main-panel{max-width:100%}}
 
