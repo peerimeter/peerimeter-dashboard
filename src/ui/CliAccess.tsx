@@ -82,7 +82,7 @@ export function CliConsentPage({ api, requestID }: { api: ServiceAPI; requestID:
           <button className="button primary" disabled={busy || !name.trim() || !canAuthorizeNetworks(selectedNetworks, authorization.networks.map((network) => network.id))}>{busy ? 'Sending response…' : 'Authorize CLI'}</button>
         </div>
       </form>}
-      <p className="cli-access-foot">The credential is sent directly to the waiting CLI through its local callback. It is never shown in this browser.</p>
+      <p className="cli-access-foot">Only a one-time authorization code is sent through the local callback. The CLI exchanges it for the credential, which is never shown in this browser.</p>
     </section>
   </main>
 }
