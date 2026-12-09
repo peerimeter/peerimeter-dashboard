@@ -217,15 +217,31 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
       <span>IPv6 (global) <code>{active.ipv6 ? (active.ipv6.global ? 'Enabled' : 'Disabled') : '—'}</code></span>
       <span>Local DNS (hosts file) <code>{active.hosts_file_managed !== undefined ? (active.hosts_file_managed ? 'Enabled' : 'Disabled') : '—'}</code></span>
       <span>Primary interface <code>{active.primary_interface || '—'} · {active.local_addresses?.join(', ') || '—'}</code></span>
+      <span>Tunnel interface <code>{active.interface_name || '—'}</code></span>
       <span>Public key <code>{shortKey(active.public_key)}</code></span>
       <span>Listen port <code>{active.listen_port ?? '—'}</code></span>
+      <span>Support interface <code>{active.maintenance_interface_name || (active.maintenance_public_key ? 'pm-support' : 'Not configured')}</code></span>
       <span>Maintenance IP <code>{active.maintenance_tunnel_address || 'Not configured'}</code></span>
       <span>Maintenance tunnel <code>{!active.maintenance_public_key ? 'Not configured' : active.maintenance_active ? 'Running' : 'Stopped'}{active.maintenance_desired_state ? ` (desired: ${active.maintenance_desired_state})` : ''}</code></span>
     </div>
     {active.maintenance_public_key && (
       <div className="modal-actions">
-        <button type="button" className="button secondary" disabled={busy || deletingPeer || active.maintenance_active === true} onClick={onStartMaintenance}>Start maintenance</button>
-        <button type="button" className="button secondary" disabled={busy || deletingPeer || active.maintenance_active === false} onClick={onStopMaintenance}>Stop maintenance</button>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy || deletingPeer || active.maintenance_desired_state === 'running' || (active.maintenance_active === true && active.maintenance_desired_state !== 'stopped')}
+          onClick={onStartMaintenance}
+        >
+          Start maintenance
+        </button>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy || deletingPeer || (active.maintenance_active !== true && active.maintenance_desired_state !== 'running')}
+          onClick={onStopMaintenance}
+        >
+          Stop maintenance
+        </button>
       </div>
     )}
     <p className="readonly-note">Deleting this record removes its registration and saved details. This does not revoke the network join token, and this action does not confirm that existing WireGuard traffic has stopped.</p>

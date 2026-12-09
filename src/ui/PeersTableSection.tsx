@@ -1,6 +1,7 @@
-import { AlertTriangle, Check, ChevronRight, Cpu, Globe2, LoaderCircle, Plus, RefreshCw, Search, Upload, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Cpu, Globe2, History, LoaderCircle, Plus, RefreshCw, Search, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentReleaseCatalog, AgentUpdateJob, AgentUpdateProtectionMode, Network, Peer, ServiceAPI } from '../api'
+import { AgentUpdateLogsModal } from './AgentUpdateLogsModal'
 import { isAgentUpdateTargetCountValid, isAgentUpdateTargetSatisfied, isMaintenanceProtectionReady, isRetryableCurrentJob, MAX_AGENT_UPDATE_TARGETS, mergeAgentUpdateJobs, planUpdateWaves, reconcileAgentUpdateJobs } from './agentUpdates'
 import { compareAgentVersions, isStableReleaseTag } from './agentVersion'
 import { formatDateTime } from './datetime'
@@ -488,6 +489,7 @@ function isActiveUpdate(status?: AgentUpdateJob['state']): boolean {
 }
 
 function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates: AgentUpdatesState; peers: Peer[]; peerNames: Record<string, string>; selected: Network }) {
+  const [logsOpen, setLogsOpen] = useState(false)
   const confirmationRef = useRef<HTMLElement | null>(null)
   const busyRef = useRef(updates.busy)
   busyRef.current = updates.busy
@@ -542,6 +544,11 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
   return <div className="agent-updates">
     <div className="agent-updates-heading"><div><h3>Agent updates</h3><p>Update managed desktop agents to a verified stable release.</p></div>
       {updates.catalog?.stale && <span className="update-stale"><AlertTriangle size={13} /> Release data is stale</span>}
+      {updates.jobs.length > 0 && (
+        <button className="button secondary compact" type="button" onClick={() => setLogsOpen(true)}>
+          <History size={14} /> Update logs ({updates.jobs.length})
+        </button>
+      )}
       <button className="button secondary compact" disabled={updates.catalogRefreshing} onClick={() => void updates.forceRefreshCatalog()}>
         <RefreshCw size={14} className={updates.catalogRefreshing ? 'spin' : ''} /> {updates.catalogRefreshing ? 'Refreshing releases…' : 'Refresh releases'}
       </button>
@@ -565,7 +572,19 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
     {updates.actionError && !updates.confirming && <p className="update-message update-error" role="alert">{updates.actionError}</p>}
     {updates.notice && <p className="update-message update-success" role="status"><Check size={14} />{updates.notice}</p>}
     {updates.jobsError && <p className="update-message update-error" role="status">Could not refresh update jobs: {updates.jobsError}</p>}
-    <AgentUpdateJobs jobs={updates.jobs} peers={peers} peerNames={peerNames} jobByNode={updates.jobByNode} busy={updates.busy || !updates.jobsLoaded} onRetry={updates.retryJob} onReleaseMaintenance={updates.releaseMaintenance} onRetryFailed={updates.retryFailedJobs} />
+    {logsOpen && (
+      <AgentUpdateLogsModal
+        jobs={updates.jobs}
+        peers={peers}
+        peerNames={peerNames}
+        jobByNode={updates.jobByNode}
+        busy={updates.busy || !updates.jobsLoaded}
+        onRetry={updates.retryJob}
+        onReleaseMaintenance={updates.releaseMaintenance}
+        onRetryFailed={updates.retryFailedJobs}
+        onClose={() => setLogsOpen(false)}
+      />
+    )}
     {updates.confirming && <div className="update-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !updates.busy) updates.setConfirming(false) }}>
       <section ref={confirmationRef} className="update-confirm" role="dialog" aria-modal="true" aria-labelledby="update-confirm-title" tabIndex={-1}>
         <div className="update-confirm-header"><div><span className="eyebrow">CONFIRM AGENT UPDATE</span><h3 id="update-confirm-title">Update {targetPeers.length} peer{targetPeers.length === 1 ? '' : 's'}?</h3></div>
@@ -610,53 +629,6 @@ function AgentUpdatesControls({ updates, peers, peerNames, selected }: { updates
       </section>
     </div>}
     {selected && <span className="sr-only">Update jobs for {selected.name}</span>}
-  </div>
-}
-
-function AgentUpdateJobs({ jobs, peers, peerNames, jobByNode, busy, onRetry, onReleaseMaintenance, onRetryFailed }: { jobs: AgentUpdateJob[]; peers: Peer[]; peerNames: Record<string, string>; jobByNode: Map<string, AgentUpdateJob>; busy: boolean; onRetry: (id: string) => void; onReleaseMaintenance: (id: string) => void; onRetryFailed: () => void }) {
-  const [showAllJobs, setShowAllJobs] = useState(false)
-  const [focusedJobID, setFocusedJobID] = useState<string | null>(null)
-  if (jobs.length === 0) return null
-  const sortedJobs = [...jobs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-  const recentJobs = sortedJobs.slice(0, 10)
-  const focusedJob = focusedJobID ? sortedJobs.find((job) => job.id === focusedJobID) : undefined
-  const visibleJobs = showAllJobs
-    ? sortedJobs
-    : focusedJob && !recentJobs.some((job) => job.id === focusedJob.id)
-      ? [...recentJobs, focusedJob].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-      : recentJobs
-  const isRetryable = (job: AgentUpdateJob) => isRetryableCurrentJob(job, jobByNode)
-  const retryableCount = jobs.filter((job) => isRetryable(job) && (job.state === 'failed' || job.state === 'expired')).length
-  return <div className="update-jobs">
-    <div className="update-jobs-heading"><h4>Recent update jobs</h4>
-      {jobs.length > 10 && <button className="button secondary compact" onClick={() => setShowAllJobs((visible) => !visible)}>{showAllJobs ? 'Show recent 10' : `Show all jobs (${jobs.length})`}</button>}
-      {retryableCount > 0 && <button className="button secondary compact" disabled={busy} onClick={onRetryFailed}>Retry failed/expired ({retryableCount})</button>}
-    </div>
-    <div className="update-job-list">
-      {visibleJobs.map((job) => {
-        const peer = peers.find((item) => item.node_id === job.node_id)
-        const name = peerNames[job.node_id] || peer?.name || job.node_id
-        return <article
-          className="update-job"
-          key={job.id}
-          onFocusCapture={() => setFocusedJobID(job.id)}
-          onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedJobID(null)
-          }}
-        >
-          <div className="update-job-main"><span className={`update-state state-${job.state}`}><i />{job.state.replaceAll('_', ' ')}</span><b>{name}</b><span>{job.release_tag}</span>{job.protection_mode === 'maintenance_tunnel' && <span className="update-protection-badge">maintenance{job.bastion_node_id ? ` via ${job.bastion_node_id}` : ''}</span>}</div>
-          <span className="update-job-times">
-            <time dateTime={job.queued_at}>Queued {formatDateTime(new Date(job.queued_at))}</time>
-            <time dateTime={job.updated_at}>Updated {formatDateTime(new Date(job.updated_at))}</time>
-            {job.maintenance_last_handshake_at && <time dateTime={job.maintenance_last_handshake_at}>Maintenance handshake {formatDateTime(new Date(job.maintenance_last_handshake_at))}</time>}
-            {job.main_last_handshake_at && <time dateTime={job.main_last_handshake_at}>Main handshake {formatDateTime(new Date(job.main_last_handshake_at))}</time>}
-          </span>
-          {job.safe_error && <p className="update-job-error">{job.safe_error}</p>}
-          {job.state === 'maintenance_retained' && <button className="button secondary compact" disabled={busy} onClick={() => onReleaseMaintenance(job.id)}>Release maintenance</button>}
-          {isRetryable(job) && <button className="button secondary compact" disabled={busy} onClick={() => onRetry(job.id)}>Retry</button>}
-        </article>
-      })}
-    </div>
   </div>
 }
 

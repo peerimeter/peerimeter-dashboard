@@ -16,6 +16,7 @@ export type Peer = {
   arch?: string
   wireguard_engine?: string
   wireguard_backend?: string
+  interface_name?: string
   stun_socket?: string
   termux_app_version?: string
   mtu?: number
@@ -26,6 +27,7 @@ export type Peer = {
   agent_update_supported?: boolean
   auth_type?: 'enrollment_token' | 'cli_credential'
   maintenance_public_key?: string
+  maintenance_interface_name?: string
   maintenance_tunnel_address?: string
   maintenance_bastion?: boolean
   maintenance_active?: boolean
