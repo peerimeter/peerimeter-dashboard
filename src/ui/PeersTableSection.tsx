@@ -362,7 +362,8 @@ function useAgentUpdates(api: ServiceAPI, networkID: string, peers: Peer[], onPe
     } finally { if (isCurrentAction()) setBusy(false) }
   }
   async function retryFailedJobs() {
-    const retryable = jobs.filter((job) => isRetryableCurrentJob(job, jobByNode))
+    const isBulkRetryable = (job: AgentUpdateJob) => isRetryableCurrentJob(job, jobByNode) && (job.state === 'failed' || job.state === 'expired')
+    const retryable = jobs.filter(isBulkRetryable)
     if (retryable.length === 0) return
     const actionGeneration = networkGeneration.current
     const actionNetworkID = networkID
@@ -529,7 +530,7 @@ function AgentUpdateJobs({ jobs, peers, peerNames, jobByNode, busy, onRetry, onR
   if (jobs.length === 0) return null
   const sortedJobs = [...jobs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
   const isRetryable = (job: AgentUpdateJob) => isRetryableCurrentJob(job, jobByNode)
-  const retryableCount = jobs.filter(isRetryable).length
+  const retryableCount = jobs.filter((job) => isRetryable(job) && (job.state === 'failed' || job.state === 'expired')).length
   return <div className="update-jobs">
     <div className="update-jobs-heading"><h4>Recent update jobs</h4>{retryableCount > 0 && <button className="button secondary compact" disabled={busy} onClick={onRetryFailed}>Retry failed/expired ({retryableCount})</button>}</div>
     <div className="update-job-list">

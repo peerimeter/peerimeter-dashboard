@@ -446,6 +446,9 @@ export function useDashboardController() {
     try {
       if (Object.keys(settingsPatch).length > 0) {
         await api.updateNodeSettings(selectedID, active.node_id, settingsPatch)
+        if (!isSavePeerCurrent()) return
+        setPeers((previous) => previous.map((item) => item.node_id === active.node_id ? { ...item, ...settingsPatch } : item))
+        setActive((previous) => previous && previous.node_id === active.node_id ? { ...previous, ...settingsPatch } : previous)
       }
       if (!isSavePeerCurrent()) return
       const nextConfig = {
