@@ -18,6 +18,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      - name: Verify GitHub Actions lockfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-actions-lock
+          gh actions-lock --verify
+      - name: Check commit messages
+        uses: commit-check/commit-check-action@v2.27.0
+        with:
+          message: true
+          branch: false
+          config-source: base
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
@@ -37,12 +51,6 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Verify GitHub Actions lockfile
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh extension install github/gh-actions-lock
-          gh actions-lock --verify
 
   seed-version:
     if: github.ref == 'refs/heads/main'
