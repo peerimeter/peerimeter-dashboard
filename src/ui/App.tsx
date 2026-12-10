@@ -54,18 +54,20 @@ export function App() {
           <div>
             <div className="eyebrow">NETWORK OVERVIEW <span className="heading-dot">/</span> {selected.id}</div>
             <h1>{selected.name}</h1>
-            <p>Manage peer registrations for this network.</p>
+            <p>{selected.kind === 'maintenance' ? 'Read-only support tunnel overview for this network.' : 'Manage peer registrations for this network.'}</p>
           </div>
-          <button className="button primary" onClick={() => void showJoin()}>
-            <Plus size={16} /> Add a peer
-          </button>
+          {selected.kind !== 'maintenance' && (
+            <button className="button primary" onClick={() => void showJoin()}>
+              <Plus size={16} /> Add a peer
+            </button>
+          )}
         </section>
         <section className="stats-grid">
           <Stat icon={<Users size={17} />} label="Registered peers" value={peersLoading ? <span className="skeleton-bar skeleton-number" aria-hidden="true" /> : peerCountLabel} hint={peersLoading ? 'Loading network peers' : peersLoadFailed ? 'Could not load peer count' : 'Registered on this network'} />
           <Stat icon={<Globe2 size={17} />} label="Network range" value={selected.cidr} hint="Private IPv4 address space" />
           <Stat icon={<Activity size={17} />} label="Network status" value="Active" hint="Service API reachable" active />
         </section>
-        {!peersLoading && !peersLoadFailed && <PeerHealthGraph key={selected.id} api={api} networkID={selected.id} peers={peers} names={peerNames} />}
+        {selected.kind !== 'maintenance' && !peersLoading && !peersLoadFailed && <PeerHealthGraph key={selected.id} api={api} networkID={selected.id} peers={peers} names={peerNames} />}
         <PeersTableSection api={api} selected={selected} peers={peers} peerNames={peerNames} filteredPeers={filteredPeers} peersLoading={peersLoading} peersLoadFailed={peersLoadFailed} peerCountLabel={peerCountLabel} search={search} onSearch={setSearch} onRefresh={() => void refresh()} onJoin={() => void showJoin()} onOpenPeer={(peer) => void openPeer(peer)} />
         <footer className="page-footer">
           <span><Shield size={13} /> Direct WireGuard mesh · No relay</span>

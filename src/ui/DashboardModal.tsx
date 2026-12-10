@@ -115,10 +115,11 @@ function NetworkModal({ error, busy, onCreateNetwork, onClose }: DashboardModalP
   </form>
 }
 
-function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed, error, busy, deletingPeer, onSavePeer, onStartMaintenance, onStopMaintenance, onDeletePeer, onClose }: DashboardModalProps & { active: Peer }) {
+function PeerModal({ active, selected, peerConfig, peerConfigLoaded, peerConfigLoadFailed, error, busy, deletingPeer, onSavePeer, onStartMaintenance, onStopMaintenance, onDeletePeer, onClose }: DashboardModalProps & { active: Peer }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const readOnly = selected?.kind === 'maintenance'
   const submitPeerForm = (event: React.FormEvent<HTMLFormElement>) => {
-    if (confirmingDelete || busy || deletingPeer) {
+    if (readOnly || confirmingDelete || busy || deletingPeer) {
       event.preventDefault()
       return
     }
@@ -139,7 +140,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         name="name"
         key={peerConfigLoaded ? 'loaded' : 'loading'}
         maxLength={128}
-        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        disabled={readOnly || busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
         defaultValue={String(peerConfig.name ?? active.node_id)}
         placeholder="Build server"
       />
@@ -151,7 +152,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         key={peerConfigLoaded ? 'loaded' : 'loading'}
         rows={3}
         maxLength={1000}
-        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        disabled={readOnly || busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
         defaultValue={String(peerConfig.notes ?? '')}
         placeholder="Optional notes about this peer"
       />
@@ -161,7 +162,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
       <input
         name="tunnel_address"
         key={`tunnel-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
-        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        disabled={readOnly || busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
         defaultValue={active.tunnel_address ?? ''}
         placeholder="10.90.0.1"
       />
@@ -174,7 +175,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         min={576}
         max={65535}
         key={`mtu-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
-        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        disabled={readOnly || busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
         defaultValue={peerConfig.mtu ?? active.mtu ?? ''}
         placeholder="1420"
       />
@@ -187,7 +188,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         min={0}
         max={65535}
         key={`keepalive-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
-        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        disabled={readOnly || busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
         defaultValue={peerConfig.keepalive ?? active.keepalive ?? ''}
         placeholder="25"
       />
@@ -197,7 +198,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         name="maintenance_bastion"
         type="checkbox"
         key={`bastion-${active.node_id}-${peerConfigLoaded ? 'loaded' : 'loading'}`}
-        disabled={busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
+        disabled={readOnly || busy || confirmingDelete || deletingPeer || !peerConfigLoaded}
         defaultChecked={Boolean(active.maintenance_bastion)}
       />
       <span>Maintenance bastion (always-on admin peer for update handshake verification)</span>
@@ -224,7 +225,7 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
       <span>Maintenance IP <code>{active.maintenance_tunnel_address || 'Not configured'}</code></span>
       <span>Maintenance tunnel <code>{!active.maintenance_public_key ? 'Not configured' : active.maintenance_active ? 'Running' : 'Stopped'}{active.maintenance_desired_state ? ` (desired: ${active.maintenance_desired_state})` : ''}</code></span>
     </div>
-    {active.maintenance_public_key && (
+    {!readOnly && active.maintenance_public_key && (
       <div className="modal-actions">
         <button
           type="button"
@@ -244,11 +245,13 @@ function PeerModal({ active, peerConfig, peerConfigLoaded, peerConfigLoadFailed,
         </button>
       </div>
     )}
-    <p className="readonly-note">Deleting this record removes its registration and saved details. This does not revoke the network join token, and this action does not confirm that existing WireGuard traffic has stopped.</p>
+    <p className="readonly-note">{readOnly ? 'Read-only support network view. Edit or manage peers in the parent mesh network.' : 'Deleting this record removes its registration and saved details. This does not revoke the network join token, and this action does not confirm that existing WireGuard traffic has stopped.'}</p>
     <ModalError error={error} />
-    {confirmingDelete && <p className="delete-confirmation" role="alert">Delete the registration for <b>{active.node_id}</b>? The network join token will remain valid, so a device with that token can register again.</p>}
+    {!readOnly && confirmingDelete && <p className="delete-confirmation" role="alert">Delete the registration for <b>{active.node_id}</b>? The network join token will remain valid, so a device with that token can register again.</p>}
     <div className="modal-actions">
-      {confirmingDelete ? (
+      {readOnly ? (
+        <button type="button" className="button secondary" onClick={onClose}>Close</button>
+      ) : confirmingDelete ? (
         <>
           <button
             type="button"
