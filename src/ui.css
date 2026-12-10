@@ -75,6 +75,8 @@ td{font-size:12px}
 /* Narrow viewports scroll the peer table horizontally instead of hiding columns. */
 :where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid #e185ce;outline-offset:2px}
 .peer-table tr[tabindex="0"]:focus-visible{outline-offset:-2px}
+.peer-name-button{display:inline-flex;align-items:center;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.peer-name-button:hover .peer-name b{color:#fff;text-decoration:underline;text-underline-offset:3px}
 .peer-detail-card>div:last-child{min-width:0}
 .peer-detail-card small{overflow-wrap:anywhere}
 .peer-facts code{overflow-wrap:anywhere;text-align:right}
