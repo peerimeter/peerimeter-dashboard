@@ -189,9 +189,9 @@ test('API-key login, network creation, peer editing, and platform join commands'
 
   await page.getByRole('button', { name: 'Office mesh' }).click()
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
-  const peerRow = page.getByRole('row', { name: /Workstation/ })
+  const peerNameButton = page.getByRole('button', { name: 'Open details for Workstation' })
   const requestsBeforeRowOpen = peerConfigRequests
-  await peerRow.focus()
+  await peerNameButton.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Workstation' })).toBeVisible()
   expect(peerConfigRequests).toBe(requestsBeforeRowOpen + 1)

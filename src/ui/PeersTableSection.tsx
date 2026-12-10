@@ -717,20 +717,9 @@ function PeerTable({ peers, peerNames, search, onOpenPeer, latestTag, jobByNode,
         const alreadyOnTarget = isAlreadyOnTarget(peer)
         const reason = updateReason(peer)
         const online = isPeerOnline(peer.last_active)
-        return <tr
-          key={peer.node_id}
-          tabIndex={0}
-          aria-label={`Open details for ${displayName}`}
-          onClick={() => onOpenPeer(peer)}
-          onKeyDown={(event) => {
-            if (event.target !== event.currentTarget) return
-            if (event.key !== 'Enter' && event.key !== ' ') return
-            event.preventDefault()
-            onOpenPeer(peer)
-          }}
-        >
+        return <tr key={peer.node_id}>
         <td><input aria-label={`Select ${displayName} for agent update`} type="checkbox" checked={selectedIDs.includes(peer.node_id)} disabled={!selectable} title={reason || `Update ${displayName}`} onClick={(event) => event.stopPropagation()} onChange={() => onTogglePeer(peer.node_id)} /></td>
-        <td><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{displayName}{peer.maintenance_bastion && <span className="peer-bastion-badge">Bastion</span>}</b><small>{shortKey(peer.public_key)}</small></span></div></td>
+        <td><button type="button" className="peer-name-button" aria-label={`Open details for ${displayName}`} onClick={() => onOpenPeer(peer)}><div className="peer-name"><span className="peer-avatar"><Cpu size={15} /></span><span><b>{displayName}{peer.maintenance_bastion && <span className="peer-bastion-badge">Bastion</span>}</b><small>{shortKey(peer.public_key)}</small></span></div></button></td>
         <td><span className={`peer-status ${online ? 'peer-status-online' : 'peer-status-offline'}`}><i />{online ? 'Online' : 'Offline'}</span></td>
         <td><span className="agent-version"><code>{installedVersionValid ? installedVersion : 'Unknown'}</code><small className={`agent-version-state ${versionState === 'Update available' ? 'version-available' : ''}`} title={!installedVersionValid ? 'The reported agent version is missing or invalid.' : undefined}>{versionState}</small>{alreadyOnTarget && <small className="agent-running-state">Already on selected release</small>}{activeJob && isActiveUpdate(activeJob.state) && <small className="agent-running-state">{activeJob.state.replaceAll('_', ' ')}</small>}{!eligible && !alreadyOnTarget && !isActiveUpdate(activeJob?.state) && <small className="agent-ineligible" title={reason}>{peer.managed === true ? reason : 'Not a managed agent'}</small>}</span></td>
         <td><LastActive value={peer.last_active} /></td>
