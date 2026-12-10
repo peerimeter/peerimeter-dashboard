@@ -56,12 +56,13 @@ export function PeersTableSection({ api, selected, peers, peerNames, filteredPee
   }, [selected.id])
 
   const updates = useAgentUpdates(api, selected.id, peers, onRefresh)
+  const isMaintenanceNetwork = selected.kind === 'maintenance'
   return <section className="content-card">
     <div className="card-heading">
       <div><h2>Peers <span className={peersLoading ? 'count-badge count-badge-loading' : 'count-badge'}>{peersLoading ? <span className="skeleton-bar skeleton-count-badge" aria-hidden="true" /> : peerCountLabel}</span></h2><p>Registered devices in {selected.name}</p></div>
       <div className="table-actions">
         <label className="search-box"><Search size={15} /><input placeholder="Search peers" value={search} onChange={(event) => onSearch(event.target.value)} /></label>
-        <button className="button secondary compact" onClick={onJoin}><Plus size={15} /> Add peer</button>
+        {!isMaintenanceNetwork && <button className="button secondary compact" onClick={onJoin}><Plus size={15} /> Add peer</button>}
       </div>
     </div>
     {peersLoading && peers.length === 0
@@ -69,7 +70,7 @@ export function PeersTableSection({ api, selected, peers, peerNames, filteredPee
       : peersLoadFailed && peers.length === 0
         ? <PeerLoadError onRefresh={onRefresh} />
         : peers.length === 0
-          ? <EmptyPeerList onJoin={onJoin} />
+          ? <EmptyPeerList onJoin={isMaintenanceNetwork ? undefined : onJoin} />
           : <>
             {peersLoading && <p className="small" role="status">Refreshing peers…</p>}
             {peersLoadFailed && <PeerLoadError onRefresh={onRefresh} />}
@@ -79,7 +80,7 @@ export function PeersTableSection({ api, selected, peers, peerNames, filteredPee
               updateReason={updates.updateReason} onTogglePeer={updates.togglePeer}
               onUpdatePeer={updates.selectPeerForUpdate} />
           </>}
-    <AgentUpdatesControls updates={updates} peers={peers} peerNames={peerNames} selected={selected} />
+    {!isMaintenanceNetwork && <AgentUpdatesControls updates={updates} peers={peers} peerNames={peerNames} selected={selected} />}
   </section>
 }
 
@@ -638,8 +639,8 @@ function PeerLoadError({ onRefresh }: { onRefresh: () => void }) {
   return <div className="empty-state"><div className="empty-icon"><Cpu size={21} /></div><h3>Could not load peers</h3><p>Refresh the network data and try again.</p><button className="button primary" onClick={onRefresh}><RefreshCw size={15} /> Try again</button></div>
 }
 
-function EmptyPeerList({ onJoin }: { onJoin: () => void }) {
-  return <div className="empty-state"><div className="empty-icon"><Cpu size={21} /></div><h3>No peers registered yet</h3><p>Add a peer to get its install and join commands.</p><button className="button primary" onClick={onJoin}><Plus size={15} /> Add a peer</button></div>
+function EmptyPeerList({ onJoin }: { onJoin?: () => void }) {
+  return <div className="empty-state"><div className="empty-icon"><Cpu size={21} /></div><h3>No peers registered yet</h3><p>{onJoin ? 'Add a peer to get its install and join commands.' : 'No support peers are configured in the parent network yet.'}</p>{onJoin && <button className="button primary" onClick={onJoin}><Plus size={15} /> Add a peer</button>}</div>
 }
 
 function formatLastActive(value?: string): { label: string; dateTime?: string; title?: string } {
