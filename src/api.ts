@@ -155,6 +155,7 @@ export function isValidServiceURL(url: string, allowInsecureHTTP = import.meta.e
     return false
   }
   if (target.username !== '' || target.password !== '') return false
+  if (target.search !== '' || target.hash !== '') return false
   if (target.protocol !== 'https:' && !(target.protocol === 'http:' && (LOOPBACK_HOSTS.has(target.hostname) || allowInsecureHTTP))) {
     return false
   }
