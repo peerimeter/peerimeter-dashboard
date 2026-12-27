@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Laptop, ShieldCheck, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Laptop, ShieldCheck, Trash2 } from 'lucide-react'
 import type { CLICredential, CLIAuthorization } from '../api'
 import { ServiceAPI } from '../api'
 import { formatDateTime } from './datetime'
 
 const MAX_CLI_AUTHORIZED_NETWORKS = 64
+
+export function formatCLIQRCode(code: string): string {
+  const digits = code.replace(/\D/g, '')
+  if (digits.length === 8) return `${digits.slice(0, 4)} ${digits.slice(4)}`
+  return code
+}
 
 export function CliConsentPage({ api, requestID }: { api: ServiceAPI; requestID: string }) {
   const [authorization, setAuthorization] = useState<CLIAuthorization | null>(null)
@@ -13,6 +19,9 @@ export function CliConsentPage({ api, requestID }: { api: ServiceAPI; requestID:
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
+  const [copiedCode, setCopiedCode] = useState(false)
+  const [denied, setDenied] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -31,6 +40,17 @@ export function CliConsentPage({ api, requestID }: { api: ServiceAPI; requestID:
     location.assign(callbackURL)
   }
 
+  async function copyVerificationCode() {
+    setError('')
+    try {
+      await navigator.clipboard.writeText(verificationCode)
+      setCopiedCode(true)
+      window.setTimeout(() => setCopiedCode(false), 2000)
+    } catch {
+      setError('Could not copy code to clipboard. Please type the 8 digits shown above.')
+    }
+  }
+
   async function approve(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!authorization || !canAuthorizeNetworks(selectedNetworks, authorization.networks.map((network) => network.id))) {
@@ -40,8 +60,14 @@ export function CliConsentPage({ api, requestID }: { api: ServiceAPI; requestID:
     setBusy(true)
     setError('')
     try {
-      const callbackURL = await api.approveCLIAuthorization(requestID, name.trim(), selectedNetworks)
-      await finish(callbackURL)
+      const result = await api.approveCLIAuthorization(requestID, name.trim(), selectedNetworks)
+      if ((result.auth_mode === 'qr_code' || authorization.auth_mode === 'qr_code') && result.code) {
+        setVerificationCode(result.code)
+        setBusy(false)
+        return
+      }
+      if (!result.callback_url) throw new Error('Service returned an invalid CLI authorization response')
+      await finish(result.callback_url)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not approve CLI access')
       setBusy(false)
@@ -52,21 +78,39 @@ export function CliConsentPage({ api, requestID }: { api: ServiceAPI; requestID:
     setBusy(true)
     setError('')
     try {
-      const callbackURL = await api.denyCLIAuthorization(requestID)
-      await finish(callbackURL)
+      const result = await api.denyCLIAuthorization(requestID)
+      if (result.auth_mode === 'qr_code' || result.status === 'denied') {
+        setDenied(true)
+        setBusy(false)
+        return
+      }
+      if (!result.callback_url) throw new Error('Service returned an invalid CLI authorization response')
+      await finish(result.callback_url)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not deny CLI access')
       setBusy(false)
     }
   }
 
+  const isQRMode = authorization?.auth_mode === 'qr_code'
+
   return <main className="cli-access-page">
     <section className="cli-access-card">
       <div className="cli-access-icon"><ShieldCheck size={22} /></div>
       <span className="eyebrow">PEERIMETER CLI</span>
-      <h1>Authorize this device</h1>
-      <p className="cli-access-copy">Choose the networks this CLI installation may manage. You can revoke its access later from the dashboard.</p>
-      {loading ? <p className="cli-access-muted" role="status">Loading authorization…</p> : !authorization ? <p className="cli-access-error" role="alert">{error || 'Could not load CLI authorization.'}</p> : authorization.status !== 'pending' ? <p className="cli-access-error" role="alert">This authorization request is no longer available. Start `peerimeter-agent join` again.</p> : <form className="form-stack cli-access-form" onSubmit={(event) => void approve(event)}>
+      <h1>{verificationCode ? 'Enter this code' : denied ? 'Authorization denied' : 'Authorize this device'}</h1>
+      <p className="cli-access-copy">{verificationCode ? 'Type this 8-digit code into the Peerimeter agent terminal to finish enrollment.' : denied ? 'This device was not granted access. You can close this window.' : 'Choose the networks this CLI installation may manage. You can revoke its access later from the dashboard.'}</p>
+      {verificationCode ? <div className="cli-access-form">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '20px', borderRadius: '12px', border: '1px solid var(--border, #2a3441)', background: 'rgba(255,255,255,0.03)', fontSize: '2rem', fontWeight: 700, letterSpacing: '0.18em', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' }} aria-label="8-digit verification code">
+          <span>{formatCLIQRCode(verificationCode)}</span>
+        </div>
+        {error && <p className="cli-access-error" role="alert">{error}</p>}
+        <div className="cli-access-actions">
+          <button type="button" className="button secondary" onClick={() => void copyVerificationCode()}>
+            {copiedCode ? <><Check size={15} /> Copied</> : <><Copy size={15} /> Copy code</>}
+          </button>
+        </div>
+      </div> : denied ? null : loading ? <p className="cli-access-muted" role="status">Loading authorization…</p> : !authorization ? <p className="cli-access-error" role="alert">{error || 'Could not load CLI authorization.'}</p> : authorization.status !== 'pending' ? <p className="cli-access-error" role="alert">This authorization request is no longer available. Start `peerimeter-agent join` again.</p> : <form className="form-stack cli-access-form" onSubmit={(event) => void approve(event)}>
         <label>Device name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required autoFocus /></label>
         <fieldset className="cli-network-picker">
           <legend>Networks to authorize (up to 64)</legend>
@@ -79,10 +123,10 @@ export function CliConsentPage({ api, requestID }: { api: ServiceAPI; requestID:
         {error && <p className="cli-access-error" role="alert">{error}</p>}
         <div className="cli-access-actions">
           <button type="button" className="button secondary" disabled={busy} onClick={() => void deny()}>Deny</button>
-          <button className="button primary" disabled={busy || !name.trim() || !canAuthorizeNetworks(selectedNetworks, authorization.networks.map((network) => network.id))}>{busy ? 'Sending response…' : 'Authorize CLI'}</button>
+          <button className="button primary" disabled={busy || !name.trim() || !canAuthorizeNetworks(selectedNetworks, authorization.networks.map((network) => network.id))}>{busy ? (isQRMode ? 'Generating code…' : 'Sending response…') : 'Authorize CLI'}</button>
         </div>
       </form>}
-      <p className="cli-access-foot">Only a one-time authorization code is sent through the local callback. The CLI exchanges it for the credential, which is never shown in this browser.</p>
+      <p className="cli-access-foot">{isQRMode ? 'This one-time 8-digit code is bound to the agent session via PKCE and expires shortly. The CLI credential is never shown in this browser.' : 'Only a one-time authorization code is sent through the local callback. The CLI exchanges it for the credential, which is never shown in this browser.'}</p>
     </section>
   </main>
 }

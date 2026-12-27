@@ -1,6 +1,6 @@
 import { ArrowUpRight, Github, Globe2, KeyRound, LoaderCircle, Shield } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { normalizeServiceURL } from '../api'
+import { isValidServiceURL, normalizeServiceURL } from '../api'
 import { Brand } from './Sidebar'
 
 type Credentials = { url: string; key: string; authMode?: 'password' | 'github' | 'session' }
@@ -8,8 +8,10 @@ type AuthConfig = { password_login_enabled: boolean; github_sso_enabled: boolean
 type AuthConfigState =
   | { url: string; status: 'loading' }
   | { url: string; status: 'ready'; config: AuthConfig }
+  | { url: string; status: 'invalid' }
   | { url: string; status: 'error' }
 const AUTH_CONFIG_TIMEOUT_MS = 10_000
+const AUTH_CONFIG_DEBOUNCE_MS = 2_000
 
 function isAuthConfig(value: unknown): value is AuthConfig {
   return typeof value === 'object' && value !== null &&
@@ -34,34 +36,49 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
   const [authConfigState, setAuthConfigState] = useState<AuthConfigState | null>(null)
   const [retryCount, setRetryCount] = useState(0)
   const normalizedURL = normalizeServiceURL(credentials.url)
+  const urlIsValid = isValidServiceURL(normalizedURL)
   const currentAuthState = authConfigState?.url === normalizedURL ? authConfigState : null
   const authConfig = currentAuthState?.status === 'ready' ? currentAuthState.config : null
   const selectedURL = serviceURLs.includes(normalizedURL) ? normalizedURL : '__custom'
 
   useEffect(() => {
-    let active = true
-    const serviceURL = normalizeServiceURL(credentials.url)
-    if (!serviceURL) {
-      setAuthConfigState({ url: normalizedURL, status: 'error' })
+    if (!normalizedURL) {
+      setAuthConfigState(null)
       return
     }
-    setAuthConfigState({ url: serviceURL, status: 'loading' })
+    if (!urlIsValid) {
+      setAuthConfigState(null)
+      const invalidTimer = window.setTimeout(() => {
+        setAuthConfigState({ url: normalizedURL, status: 'invalid' })
+      }, AUTH_CONFIG_DEBOUNCE_MS)
+      return () => window.clearTimeout(invalidTimer)
+    }
+    let active = true
     const controller = new AbortController()
-    const timeoutID = window.setTimeout(() => controller.abort(), AUTH_CONFIG_TIMEOUT_MS)
-    fetch(`${serviceURL}/api/v1/auth/config`, { signal: controller.signal }).then(async (response) => {
-      if (!response.ok) throw new Error('auth config unavailable')
-      const config: unknown = await response.json()
-      if (!isAuthConfig(config)) throw new Error('invalid auth config')
-      return config
-    }).then((config) => { if (active) setAuthConfigState({ url: serviceURL, status: 'ready', config }) }).catch(() => {
-      if (active) setAuthConfigState({ url: serviceURL, status: 'error' })
-    }).finally(() => window.clearTimeout(timeoutID))
+    let timeoutID: number | undefined
+    const runFetch = () => {
+      if (!active) return
+      setAuthConfigState({ url: normalizedURL, status: 'loading' })
+      timeoutID = window.setTimeout(() => controller.abort(), AUTH_CONFIG_TIMEOUT_MS)
+      fetch(`${normalizedURL}/api/v1/auth/config`, { signal: controller.signal }).then(async (response) => {
+        if (!response.ok) throw new Error('auth config unavailable')
+        const config: unknown = await response.json()
+        if (!isAuthConfig(config)) throw new Error('invalid auth config')
+        return config
+      }).then((config) => { if (active) setAuthConfigState({ url: normalizedURL, status: 'ready', config }) }).catch(() => {
+        if (active) setAuthConfigState({ url: normalizedURL, status: 'error' })
+      }).finally(() => {
+        if (timeoutID !== undefined) window.clearTimeout(timeoutID)
+      })
+    }
+    const debounceID = window.setTimeout(runFetch, retryCount > 0 ? 0 : AUTH_CONFIG_DEBOUNCE_MS)
     return () => {
       active = false
+      window.clearTimeout(debounceID)
       controller.abort()
-      window.clearTimeout(timeoutID)
+      if (timeoutID !== undefined) window.clearTimeout(timeoutID)
     }
-  }, [normalizedURL, retryCount])
+  }, [normalizedURL, urlIsValid, retryCount])
 
   return <main className="login-page">
     <div className="login-card">
@@ -91,6 +108,7 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
           <input required type="password" name="password" autoComplete="current-password" placeholder="Paste your service API key" value={credentials.key} onChange={(event) => onCredentialsChange({ ...credentials, key: event.target.value })} />
         </span></label>}
         {currentAuthState?.status === 'loading' && <p className="loading-line" role="status"><LoaderCircle size={16} className="spin" />Checking sign-in options…</p>}
+        {currentAuthState?.status === 'invalid' && <p className="error-text" role="alert">Enter a valid service URL. HTTPS is required unless it points to a loopback address.</p>}
         {currentAuthState?.status === 'error' && <div className="error-text" role="alert"><p>Could not load sign-in options. Check the service URL and try again. If the URL is correct, check that the service is reachable and allows this dashboard origin.</p><button className="button secondary" type="button" onClick={() => setRetryCount((count) => count + 1)}>Retry sign-in options</button></div>}
         {error && <p className="error-text">{error}</p>}
         {authConfig?.password_login_enabled && <button className="button primary full" disabled={busy}>{busy ? <><LoaderCircle size={16} className="spin" />Connecting…</> : <>Connect to service<ArrowUpRight size={16} /></>}</button>}
