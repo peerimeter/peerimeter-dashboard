@@ -27,6 +27,8 @@ describe('isValidServiceURL', () => {
     'http://service.example.com',
     'ftp://service.example.com',
     'https://user:pass@service.example.com',
+    'https://service.example.com?foo=bar',
+    'https://service.example.com/#frag',
     'not a url',
   ])('rejects invalid or incomplete service URL: %s', (url) => {
     expect(isValidServiceURL(url, false)).toBe(false)

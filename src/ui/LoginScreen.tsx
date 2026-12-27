@@ -1,5 +1,5 @@
 import { ArrowUpRight, Github, Globe2, KeyRound, LoaderCircle, Shield } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isValidServiceURL, normalizeServiceURL } from '../api'
 import { Brand } from './Sidebar'
 
@@ -35,13 +35,24 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
 }) {
   const [authConfigState, setAuthConfigState] = useState<AuthConfigState | null>(null)
   const [retryCount, setRetryCount] = useState(0)
+  const retryRequestedRef = useRef(false)
   const normalizedURL = normalizeServiceURL(credentials.url)
   const urlIsValid = isValidServiceURL(normalizedURL)
   const currentAuthState = authConfigState?.url === normalizedURL ? authConfigState : null
   const authConfig = currentAuthState?.status === 'ready' ? currentAuthState.config : null
   const selectedURL = serviceURLs.includes(normalizedURL) ? normalizedURL : '__custom'
 
+  const handleSubmit: React.FormEventHandler<HTMLFormElement> = (event) => {
+    if (!urlIsValid) {
+      event.preventDefault()
+      return
+    }
+    onSubmit(event)
+  }
+
   useEffect(() => {
+    const immediate = retryRequestedRef.current
+    retryRequestedRef.current = false
     if (!normalizedURL) {
       setAuthConfigState(null)
       return
@@ -53,6 +64,7 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
       }, AUTH_CONFIG_DEBOUNCE_MS)
       return () => window.clearTimeout(invalidTimer)
     }
+    setAuthConfigState(null)
     let active = true
     const controller = new AbortController()
     let timeoutID: number | undefined
@@ -71,7 +83,7 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
         if (timeoutID !== undefined) window.clearTimeout(timeoutID)
       })
     }
-    const debounceID = window.setTimeout(runFetch, retryCount > 0 ? 0 : AUTH_CONFIG_DEBOUNCE_MS)
+    const debounceID = window.setTimeout(runFetch, immediate ? 0 : AUTH_CONFIG_DEBOUNCE_MS)
     return () => {
       active = false
       window.clearTimeout(debounceID)
@@ -89,7 +101,7 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
         <p>Connect to your Peerimeter Service and manage your mesh.</p>
       </div>
       {sessionStorageWarning && <p className="error-text" role="status">{sessionStorageWarning}</p>}
-      <form onSubmit={onSubmit} className="form-stack">
+      <form onSubmit={handleSubmit} className="form-stack">
         {serviceURLs.length > 0 && <label>Previously used URL
           <select aria-label="Previous endpoint list" value={selectedURL} onChange={(event) => {
             onCredentialsChange({
@@ -109,7 +121,7 @@ export function LoginScreen({ credentials, serviceURLs, error, busy, sessionStor
         </span></label>}
         {currentAuthState?.status === 'loading' && <p className="loading-line" role="status"><LoaderCircle size={16} className="spin" />Checking sign-in options…</p>}
         {currentAuthState?.status === 'invalid' && <p className="error-text" role="alert">Enter a valid service URL. HTTPS is required unless it points to a loopback address.</p>}
-        {currentAuthState?.status === 'error' && <div className="error-text" role="alert"><p>Could not load sign-in options. Check the service URL and try again. If the URL is correct, check that the service is reachable and allows this dashboard origin.</p><button className="button secondary" type="button" onClick={() => setRetryCount((count) => count + 1)}>Retry sign-in options</button></div>}
+        {currentAuthState?.status === 'error' && <div className="error-text" role="alert"><p>Could not load sign-in options. Check the service URL and try again. If the URL is correct, check that the service is reachable and allows this dashboard origin.</p><button className="button secondary" type="button" onClick={() => { retryRequestedRef.current = true; setRetryCount((count) => count + 1) }}>Retry sign-in options</button></div>}
         {error && <p className="error-text">{error}</p>}
         {authConfig?.password_login_enabled && <button className="button primary full" disabled={busy}>{busy ? <><LoaderCircle size={16} className="spin" />Connecting…</> : <>Connect to service<ArrowUpRight size={16} /></>}</button>}
         {authConfig?.github_sso_enabled && <button className="button primary full" type="button" disabled={busy || !normalizedURL || Boolean(sessionStorageWarning)} onClick={onGitHubSignIn}><Github size={16} />Continue with GitHub</button>}
