@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canAuthorizeNetworks, cliCredentialListState, isSafeLoopbackCallback, toggleCLIAuthorizedNetwork } from './CliAccess'
+import { canAuthorizeNetworks, cliCredentialListState, formatCLIQRCode, isSafeLoopbackCallback, toggleCLIAuthorizedNetwork } from './CliAccess'
 
 describe('CLI credential list state', () => {
   it('does not present an empty state when loading credentials fails', () => {
@@ -29,6 +29,11 @@ describe('CLI network authorization limit', () => {
 
     expect(toggleCLIAuthorizedNetwork(selected, 'network-0')).toEqual(selected.slice(1))
     expect(canAuthorizeNetworks(['unknown'], selected)).toBe(false)
+  })
+  it('formats 8-digit QR codes in two groups of four', () => {
+    expect(formatCLIQRCode('12345678')).toBe('1234 5678')
+    expect(formatCLIQRCode('0012-3456')).toBe('0012 3456')
+    expect(formatCLIQRCode('123')).toBe('123')
   })
 })
 

@@ -108,7 +108,19 @@ export type CLIAuthorization = {
   request_id: string
   status: string
   device_name?: string
+  auth_mode?: 'browser' | 'qr_code'
   networks: Network[]
+}
+export type CLIAuthorizationApproval = {
+  callback_url?: string
+  auth_mode?: 'browser' | 'qr_code'
+  code?: string
+  expires_at?: string
+}
+export type CLIAuthorizationDenial = {
+  callback_url?: string
+  auth_mode?: 'browser' | 'qr_code'
+  status?: string
 }
 export type CLICredential = {
   id: string
@@ -131,6 +143,30 @@ const serviceURLsKey = 'peerimeter.serviceURLs'
 
 export function normalizeServiceURL(url: string): string {
   return url.trim().replace(/\/+$/, '')
+}
+
+export function isValidServiceURL(url: string, allowInsecureHTTP = import.meta.env.VITE_ALLOW_INSECURE_HTTP === 'true'): boolean {
+  const normalized = normalizeServiceURL(url)
+  if (!normalized) return false
+  let target: URL
+  try {
+    target = new URL(normalized)
+  } catch {
+    return false
+  }
+  if (target.username !== '' || target.password !== '') return false
+  if (target.protocol !== 'https:' && !(target.protocol === 'http:' && (LOOPBACK_HOSTS.has(target.hostname) || allowInsecureHTTP))) {
+    return false
+  }
+  const hostname = target.hostname
+  if (!hostname) return false
+  if (LOOPBACK_HOSTS.has(hostname)) return true
+  if (hostname.startsWith('[') && hostname.endsWith(']')) return true
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
+    return hostname.split('.').every((octet) => Number(octet) >= 0 && Number(octet) <= 255)
+  }
+  const labels = hostname.split('.')
+  return labels.length >= 1 && labels.every((label) => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(label))
 }
 
 export function readStoredServiceURLs(storage: Pick<Storage, 'getItem'>): string[] {
@@ -364,15 +400,13 @@ export class ServiceAPI {
   async cliAuthorization(requestID: string): Promise<CLIAuthorization> {
     return this.requestJSON<CLIAuthorization>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}`)
   }
-  async approveCLIAuthorization(requestID: string, name: string, networkIDs: string[]): Promise<string> {
-    const result = await this.requestJSON<{ callback_url: string }>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}/approve`, {
+  async approveCLIAuthorization(requestID: string, name: string, networkIDs: string[]): Promise<CLIAuthorizationApproval> {
+    return this.requestJSON<CLIAuthorizationApproval>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}/approve`, {
       method: 'POST', body: JSON.stringify({ device_name: name, network_ids: networkIDs }),
     })
-    return result.callback_url
   }
-  async denyCLIAuthorization(requestID: string): Promise<string> {
-    const result = await this.requestJSON<{ callback_url: string }>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}/deny`, { method: 'POST' })
-    return result.callback_url
+  async denyCLIAuthorization(requestID: string): Promise<CLIAuthorizationDenial> {
+    return this.requestJSON<CLIAuthorizationDenial>(`/api/v1/cli/authorization/${encodeURIComponent(requestID)}/deny`, { method: 'POST' })
   }
   async cliCredentials(): Promise<CLICredential[]> {
     const result = await this.requestJSON<{ credentials: CLICredential[] }>('/api/v1/cli/credentials')

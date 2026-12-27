@@ -1,9 +1,41 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defaultServiceURL, joinCommands, normalizeServiceURL, readStoredServiceURLs, rememberServiceURL, savedServiceURLs, ServiceAPI } from './api'
+import { defaultServiceURL, isValidServiceURL, joinCommands, normalizeServiceURL, readStoredServiceURLs, rememberServiceURL, savedServiceURLs, ServiceAPI } from './api'
 
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+})
+
+describe('isValidServiceURL', () => {
+  it.each([
+    'https://service.example.com',
+    'https://service.example.com:8443/',
+    'https://peerimeter',
+    'http://localhost:8080',
+    'http://127.0.0.1:8080',
+    'http://[::1]:8080',
+    'https://10.0.0.1:8443',
+  ])('accepts valid service URL: %s', (url) => {
+    expect(isValidServiceURL(url)).toBe(true)
+  })
+
+  it.each([
+    '',
+    '   ',
+    'https://',
+    'https://example.',
+    'http://service.example.com',
+    'ftp://service.example.com',
+    'https://user:pass@service.example.com',
+    'not a url',
+  ])('rejects invalid or incomplete service URL: %s', (url) => {
+    expect(isValidServiceURL(url, false)).toBe(false)
+  })
+
+  it('allows non-loopback HTTP only when explicitly enabled', () => {
+    expect(isValidServiceURL('http://service.example.com:8080', true)).toBe(true)
+    expect(isValidServiceURL('http://service.example.com:8080', false)).toBe(false)
+  })
 })
 
 describe('ServiceAPI', () => {
@@ -243,7 +275,9 @@ describe('ServiceAPI', () => {
     vi.stubGlobal('fetch', fetcher)
     const api = new ServiceAPI('https://service.example.com', '', 'session')
     await expect(api.cliAuthorization('request-1')).resolves.toMatchObject({ status: 'pending' })
-    await expect(api.approveCLIAuthorization('request-1', 'laptop', ['mesh-a'])).resolves.toContain('127.0.0.1')
+    await expect(api.approveCLIAuthorization('request-1', 'laptop', ['mesh-a'])).resolves.toMatchObject({
+      callback_url: expect.stringContaining('127.0.0.1'),
+    })
     expect(fetcher.mock.calls[0][1]).toEqual(expect.objectContaining({ credentials: 'include', headers: {} }))
     expect(fetcher.mock.calls[1][1]).toEqual(expect.objectContaining({
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
