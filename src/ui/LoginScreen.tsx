@@ -11,7 +11,7 @@ type AuthConfigState =
   | { url: string; status: 'invalid' }
   | { url: string; status: 'error' }
 const AUTH_CONFIG_TIMEOUT_MS = 10_000
-const AUTH_CONFIG_DEBOUNCE_MS = 2_000
+const AUTH_CONFIG_DEBOUNCE_MS = 500
 
 function isAuthConfig(value: unknown): value is AuthConfig {
   return typeof value === 'object' && value !== null &&
