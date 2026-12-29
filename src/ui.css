@@ -31,7 +31,7 @@ td{font-size:12px}
 .network-picker .icon-button:hover{border-color:#704477;color:#fff}
 @media(max-width:680px){.network-picker{gap:7px;flex-wrap:wrap}.network-picker label{flex:1 1 40%;min-width:0}.network-picker select{width:100%;min-width:0;max-width:none}.network-picker .icon-button{flex:0 0 34px}.page-heading>div{min-width:0}}
 @media(forced-colors:active){.network-picker select{appearance:auto;background-image:none}}
-@media(min-width:681px){.sidebar .network-list{min-height:0;flex:1 1 auto;overflow-y:auto}.page-heading{flex-wrap:wrap}.network-picker{flex-wrap:wrap}.network-picker label{flex:1 1 170px}.network-picker select{width:100%;min-width:0;max-width:none}}
+@media(min-width:681px){.sidebar .network-list{min-height:0;flex:1 1 auto;align-content:start;overflow-y:auto}.page-heading{flex-wrap:wrap}.network-picker{flex-wrap:wrap}.network-picker label{flex:1 1 170px}.network-picker select{width:100%;min-width:0;max-width:none}}
 @media(max-width:680px){.sidebar .network-list{flex:0 0 auto;overflow-y:visible}}
 .join-token-row{align-items:flex-start}
 .join-token-heading{flex:1 1 160px}
