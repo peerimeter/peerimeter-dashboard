@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const initialNetwork = { version: 1, id: 'office', name: 'Office mesh', cidr: '10.90.0.0/24' }
+const supportNetwork = { version: 1, id: 'office-support', name: 'Office support', cidr: '10.91.0.0/24', kind: 'maintenance' as const, parent_network_id: 'office' }
 const registeredPeer = {
   version: 1,
   node_id: 'workstation-1',
@@ -18,7 +19,7 @@ async function demoPause(page: import('@playwright/test').Page) {
 }
 
 test('API-key login, network creation, peer editing, and platform join commands', async ({ page }, testInfo) => {
-  let networks = [initialNetwork]
+  let networks = [initialNetwork, supportNetwork]
   let savedPeer: Record<string, unknown> | null = null
   let sessionAuthenticated = false
   let peerConfigRequests = 0
@@ -184,9 +185,9 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await page.getByLabel('Private IPv4 CIDR').fill('10.91.0.0/24')
   await page.getByRole('button', { name: 'Create network', exact: true }).last().click()
   await expect(page.getByRole('heading', { name: longNetworkName })).toBeVisible()
-  const networkSelector = page.getByRole('combobox', { name: 'Select network' })
+  const networkSelector = page.getByRole('combobox', { name: 'Select main network' })
   await expect(networkSelector).toHaveValue('laboratory-support-network-for-mobile-operations')
-  await expect(page).toHaveURL(/network=laboratory-support-network-for-mobile-operations/)
+  await expect(page).toHaveURL(/\/network\/laboratory-support-network-for-mobile-operations/)
   await page.setViewportSize({ width: 390, height: 900 })
   const addPeerButton = page.getByRole('button', { name: 'Add a peer' }).first()
   await expect(addPeerButton).toBeVisible()
@@ -199,8 +200,16 @@ test('API-key login, network creation, peer editing, and platform join commands'
   expect(networks.at(-1)).toMatchObject({ id: 'laboratory-support-network-for-mobile-operations', name: longNetworkName, cidr: '10.91.0.0/24', version: 1 })
 
   await networkSelector.selectOption('office')
-  await expect(page).toHaveURL(/network=office/)
+  await expect(page).toHaveURL(/\/network\/office/)
   await page.reload()
+  await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
+  const supportSelector = page.getByRole('combobox', { name: 'Select support network' })
+  await expect(supportSelector.locator('option')).toHaveCount(2)
+  await supportSelector.selectOption('office-support')
+  await expect(page).toHaveURL(/\/network\/office-support/)
+  await expect(page.getByRole('heading', { name: 'Office support' })).toBeVisible()
+  await supportSelector.selectOption('')
+  await expect(page).toHaveURL(/\/network\/office$/)
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   const peerNameButton = page.getByRole('button', { name: 'Open details for Workstation' })
   const requestsBeforeRowOpen = peerConfigRequests
