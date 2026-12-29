@@ -52,13 +52,13 @@ export function PeersTableSection({ api, selected, peers, peerNames, filteredPee
   onRefreshRef.current = onRefresh
   const onPollRef = useRef(onPoll)
   onPollRef.current = onPoll
+  const pollInProgress = useRef(false)
 
   useEffect(() => {
-    let pollInProgress = false
     const refreshTimer = window.setInterval(() => {
-      if (pollInProgress) return
-      pollInProgress = true
-      void onPollRef.current().finally(() => { pollInProgress = false })
+      if (pollInProgress.current) return
+      pollInProgress.current = true
+      void onPollRef.current().finally(() => { pollInProgress.current = false })
     }, PEER_REFRESH_INTERVAL_MS)
     return () => window.clearInterval(refreshTimer)
   }, [selected.id])

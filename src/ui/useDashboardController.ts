@@ -10,6 +10,7 @@ type Credentials = { url: string; key: string; authMode?: 'session' | 'password'
 const SESSION_STORAGE_KEY = 'peerimeter.session'
 const COPY_RESET_MS = 1_800
 const SESSION_RESTORE_TIMEOUT_MS = 8_000
+const PEER_LOAD_TIMEOUT_MS = 15_000
 const configuredServiceURL = import.meta.env.VITE_SERVICE_URL
 const SESSION_STORAGE_WARNING = 'This tab cannot use session storage. Password sign-in and an active cookie session still work; GitHub sign-in and session recovery after refresh are unavailable.'
 type RequestCounter = React.MutableRefObject<number>
@@ -130,16 +131,16 @@ export function useDashboardController() {
   const [deletingPeerKeys, setDeletingPeerKeys] = useState<Set<string>>(() => new Set())
   const deletingPeerKeysRef = useRef(new Set<string>())
   const [error, setErrorState] = useState('')
-  const errorUpdateID = useRef(0)
-  const peerLoadErrorVersionRef = useRef(0)
+  const errorOwnerRef = useRef<'action' | 'peer-load' | null>(null)
   function setError(update: React.SetStateAction<string>) {
-    errorUpdateID.current++
+    errorOwnerRef.current = typeof update === 'string' && update === '' ? null : 'action'
     setErrorState(update)
   }
-  const peerLoadErrorRef = useRef('')
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState('')
   const { peerLoadID, refreshLoadID, serviceVersionLoadID, sessionID, peerNameEditID, peerConfigLoadID, joinLoadID, captureSession } = useDashboardRequestState()
+  const peerNameNetworkIDRef = useRef('')
+  const failedPeerNameIDsRef = useRef(new Set<string>())
 
   const selectedIDRef = useRef(selectedID)
   const modalRef = useRef(modal)
@@ -165,15 +166,24 @@ export function useDashboardController() {
       setPeersLoadFailed(false)
     }
     if (!networkID) return
+    if (peerNameNetworkIDRef.current !== networkID) {
+      peerNameNetworkIDRef.current = networkID
+      failedPeerNameIDsRef.current.clear()
+    }
+    const abortController = new AbortController()
+    const timeoutID = window.setTimeout(() => abortController.abort(), PEER_LOAD_TIMEOUT_MS)
     try {
-      const nextPeers = await client.peers(networkID)
+      const nextPeers = await client.peers(networkID, abortController.signal)
       if (!isPeerLoadCurrent() || !isCurrent()) return
       setPeers(nextPeers)
       setPeersLoadFailed(false)
       setPeersLoading(false)
-      const { names, failures } = await loadMissingPeerNames(networkID, nextPeers, preserveExisting ? peerNames : {}, (id, nodeID) => client.peerConfig(id, nodeID))
+      const existingNames = preserveExisting ? peerNames : {}
+      const namesToResolve = Object.fromEntries(Object.entries(existingNames).filter(([nodeID]) => !failedPeerNameIDsRef.current.has(nodeID)))
+      const { names, failures } = await loadMissingPeerNames(networkID, nextPeers, namesToResolve, (id, nodeID, signal) => client.peerConfig(id, nodeID, signal), abortController.signal)
       if (isPeerLoadCurrent() && isCurrent()) {
         const peerIDs = new Set(nextPeers.map((peer) => peer.node_id))
+        failedPeerNameIDsRef.current = new Set(failures.filter((nodeID) => peerIDs.has(nodeID)))
         setPeerNames((previous) => {
           const next = Object.fromEntries(Object.entries(preserveExisting ? previous : {}).filter(([nodeID]) => peerIDs.has(nodeID)))
           for (const [nodeID, name] of Object.entries(names)) {
@@ -191,29 +201,32 @@ export function useDashboardController() {
       if (isPeerLoadCurrent() && isCurrent()) {
         setPeersLoading(false)
         setPeersLoadFailed(true)
-        setPeerLoadError(cause instanceof Error ? cause.message : 'Could not load peers')
+        setPeerLoadError(abortController.signal.aborted ? 'Peer refresh timed out' : cause instanceof Error ? cause.message : 'Could not load peers')
       }
+    } finally {
+      window.clearTimeout(timeoutID)
     }
   }
 
   async function refreshPeers() {
     setError('')
-    peerLoadErrorRef.current = ''
-    await pollPeers()
+    const client = api
+    const networkID = selectedIDRef.current
+    if (!client || !networkID) return
+    await loadPeers(client, networkID, captureSession(), true)
   }
 
   function setPeerLoadError(message: string) {
-    peerLoadErrorRef.current = message
-    setError(message)
-    peerLoadErrorVersionRef.current = errorUpdateID.current
+    if (errorOwnerRef.current === 'action') return
+    errorOwnerRef.current = 'peer-load'
+    setErrorState(message)
   }
 
   function clearPeerLoadError() {
-    const previousError = peerLoadErrorRef.current
-    if (!previousError) return
-    peerLoadErrorRef.current = ''
-    if (errorUpdateID.current === peerLoadErrorVersionRef.current) setError('')
-    peerLoadErrorVersionRef.current = 0
+    if (errorOwnerRef.current === 'peer-load') {
+      errorOwnerRef.current = null
+      setErrorState('')
+    }
   }
 
   async function pollPeers() {
@@ -525,6 +538,7 @@ export function useDashboardController() {
       await api.savePeerConfig(selectedID, active.node_id, nextConfig)
       if (!isSavePeerCurrent()) return
       peerNameEditID.current = { ...peerNameEditID.current, [active.node_id]: (peerNameEditID.current[active.node_id] ?? 0) + 1 }
+      failedPeerNameIDsRef.current.delete(active.node_id)
       setPeerConfig(nextConfig)
       setPeerNames((previous) => ({ ...previous, [active.node_id]: String(nextConfig.name) }))
       if (settingsPatch.tunnel_address !== undefined || settingsPatch.maintenance_bastion !== undefined) {
@@ -644,6 +658,8 @@ export function useDashboardController() {
     setNetworksLoading(false)
     setNetworksLoadFailed(false)
     setPeerNames({})
+    failedPeerNameIDsRef.current.clear()
+    peerNameNetworkIDRef.current = ''
     setSelectedID('')
     resetModalState()
     setBusy(false)

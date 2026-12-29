@@ -285,9 +285,10 @@ export class ServiceAPI {
   async createNetwork(network: Network): Promise<void> {
     await this.requestVoid('/api/v1/networks', { method: 'POST', body: JSON.stringify(network) })
   }
-  async peers(networkID: string): Promise<Peer[]> {
+  async peers(networkID: string, signal?: AbortSignal): Promise<Peer[]> {
     const result = await this.requestJSON<{ peers: Record<string, Peer> }>(
       `/api/v1/networks/${encodeURIComponent(networkID)}/peers`,
+      { signal },
     )
     return Object.values(result.peers ?? {}).sort((a, b) => a.node_id.localeCompare(b.node_id))
   }
@@ -373,9 +374,9 @@ export class ServiceAPI {
     if (options.order) query.set('order', options.order)
     return this.requestJSON<EndpointAuditPage>(`/api/v1/networks/${encodeURIComponent(networkID)}/audit-events?${query}`, { signal: options.signal })
   }
-  async peerConfig(networkID: string, peerID: string): Promise<PeerConfig | null> {
+  async peerConfig(networkID: string, peerID: string, signal?: AbortSignal): Promise<PeerConfig | null> {
     try {
-      return await this.requestJSON(`/api/v1/networks/${encodeURIComponent(networkID)}/nodes/${encodeURIComponent(peerID)}/config`)
+      return await this.requestJSON(`/api/v1/networks/${encodeURIComponent(networkID)}/nodes/${encodeURIComponent(peerID)}/config`, { signal })
     } catch (error) {
       if (error instanceof Error && error.message === 'configuration not found') return null
       throw error
