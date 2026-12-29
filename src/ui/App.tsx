@@ -24,6 +24,12 @@ export function App() {
   } = useDashboardController()
   const cliRequestID = new URLSearchParams(location.search).get('cli_request')
   const [showCliCredentials, setShowCliCredentials] = useState(false)
+  const mainNetworks = networks.filter(network => network.kind !== 'maintenance')
+  const mainNetwork = selected?.kind === 'maintenance'
+    ? mainNetworks.find(network => network.id === selected.parent_network_id) ?? selected
+    : selected
+  const supportNetworks = mainNetwork ? networks.filter(network => network.kind === 'maintenance' && network.parent_network_id === mainNetwork.id) : []
+  const selectedSupportID = selected?.kind === 'maintenance' && selected.parent_network_id === mainNetwork?.id ? selected.id : ''
   if (checkingSession) return <SessionRestoreScreen />
 
   if (!api) return <LoginScreen credentials={credentials} serviceURLs={serviceURLs} error={error} busy={busy} sessionStorageWarning={sessionStorageUnavailable ? sessionStorageWarning : ''} onCredentialsChange={setCredentials} onSubmit={signIn} onGitHubSignIn={signInWithGitHub} />
@@ -31,7 +37,7 @@ export function App() {
   if (cliRequestID) return <CliConsentPage api={api} requestID={cliRequestID} />
 
   return <div className="app-shell">
-    <Sidebar api={api} username={username} authMethod={authMethod} serviceVersion={serviceVersion} serviceVersionLoading={serviceVersionLoading} onShowCliCredentials={() => setShowCliCredentials(true)} onSignOut={signOut} />
+    <Sidebar api={api} username={username} authMethod={authMethod} serviceVersion={serviceVersion} serviceVersionLoading={serviceVersionLoading} networks={networks} selectedID={mainNetwork?.id ?? selectedID} networksLoading={networksLoading} onSelectNetwork={(id) => { setShowCliCredentials(false); void selectNetwork(id) }} onCreateNetwork={openNetworkModal} onShowCliCredentials={() => setShowCliCredentials(true)} onSignOut={signOut} />
     <main className="main-panel">
       <header className="topbar">
         <div className="breadcrumbs">
@@ -52,7 +58,11 @@ export function App() {
       {showCliCredentials ? <CLICredentialsManager api={api} networks={networks} onBack={() => setShowCliCredentials(false)} /> : !selected ? <WelcomeSection loading={networksLoading} failed={networksLoadFailed} onRefresh={() => void refresh()} onCreateNetwork={openNetworkModal} /> : <>
         <section className="page-heading">
           <div>
-            <label className="network-picker"><span>Network</span><select aria-label="Select network" value={selectedID} onChange={(event) => { setShowCliCredentials(false); void selectNetwork(event.target.value) }}>{networks.map((network) => <option key={network.id} value={network.id}>{network.name}{network.kind === 'maintenance' ? ' · Support' : ''}</option>)}</select><button className="icon-button" type="button" aria-label="Create network" onClick={openNetworkModal}><Plus size={16} /></button></label>
+            <div className="network-picker">
+              <label><span>Main network</span><select aria-label="Select main network" value={mainNetwork?.id ?? ''} onChange={(event) => { setShowCliCredentials(false); void selectNetwork(event.target.value) }}>{mainNetworks.map((network) => <option key={network.id} value={network.id}>{network.name}</option>)}</select></label>
+              <label><span>Support network</span><select aria-label="Select support network" value={selectedSupportID} disabled={supportNetworks.length === 0} onChange={(event) => { setShowCliCredentials(false); void selectNetwork(event.target.value || mainNetwork?.id || '') }}><option value="">{supportNetworks.length ? 'No support network' : 'No support network'}</option>{supportNetworks.map((network) => <option key={network.id} value={network.id}>{network.name}</option>)}</select></label>
+              <button className="icon-button" type="button" aria-label="Create network" onClick={openNetworkModal}><Plus size={16} /></button>
+            </div>
             <div className="eyebrow">NETWORK OVERVIEW <span className="heading-dot">/</span> {selected.id}</div>
             <h1>{selected.name}</h1>
             <p>{selected.kind === 'maintenance' ? 'Read-only support tunnel overview for this network.' : 'Manage peer registrations for this network.'}</p>

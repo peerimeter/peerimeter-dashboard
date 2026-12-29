@@ -4,7 +4,7 @@ import type { AuthSession, Network, Peer, PeerConfig } from '../api'
 import { slug } from './format'
 import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, sessionRestoreStrategy, startGitHubSignIn } from './sessionStorage'
 import { loadMissingPeerNames } from './peerNames'
-import { networkURL } from './networkURL'
+import { networkIDFromURL, networkURL } from './networkURL'
 
 type Credentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
 const SESSION_STORAGE_KEY = 'peerimeter.session'
@@ -265,8 +265,9 @@ export function useDashboardController() {
       setNetworksLoading(false)
       setNetworksLoadFailed(false)
       setNetworks(items)
-      const requestedID = networkID || new URLSearchParams(location.search).get('network') || ''
-      const nextID = items.some((network) => network.id === requestedID) ? requestedID : items[0]?.id ?? ''
+      const requestedID = networkID || networkIDFromURL(location.href)
+      const fallbackNetwork = items.find((network) => network.kind !== 'maintenance') ?? items[0]
+      const nextID = items.some((network) => network.id === requestedID) ? requestedID : fallbackNetwork?.id ?? ''
       const preserveSelectedNetwork = nextID !== '' && nextID === selectedIDRef.current
       if (!preserveSelectedNetwork) {
         setPeers([])
