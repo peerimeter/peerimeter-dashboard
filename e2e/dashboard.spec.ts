@@ -183,11 +183,16 @@ test('API-key login, network creation, peer editing, and platform join commands'
   await page.getByLabel('Private IPv4 CIDR').fill('10.91.0.0/24')
   await page.getByRole('button', { name: 'Create network', exact: true }).last().click()
   await expect(page.getByRole('heading', { name: 'Lab mesh' })).toBeVisible()
+  const networkSelector = page.getByRole('combobox', { name: 'Select network' })
+  await expect(networkSelector).toHaveValue('lab-mesh')
+  await expect(page).toHaveURL(/network=lab-mesh/)
   await demoPause(page)
   await expect(page.getByText(/not found/i)).toHaveCount(0)
   expect(networks.at(-1)).toMatchObject({ id: 'lab-mesh', name: 'Lab mesh', cidr: '10.91.0.0/24', version: 1 })
 
-  await page.getByRole('button', { name: 'Office mesh' }).click()
+  await networkSelector.selectOption('office')
+  await expect(page).toHaveURL(/network=office/)
+  await page.reload()
   await expect(page.getByRole('heading', { name: 'Office mesh' })).toBeVisible()
   const peerNameButton = page.getByRole('button', { name: 'Open details for Workstation' })
   const requestsBeforeRowOpen = peerConfigRequests
