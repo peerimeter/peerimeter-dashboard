@@ -23,6 +23,11 @@ td{font-size:12px}
 .readonly-note{font-size:11px}
 .network-label button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;line-height:0}
 .network-label button svg{display:block;flex:none}
+.network-picker{display:flex;align-items:center;gap:9px;margin-bottom:13px;color:#a39daf;font-size:12px;font-weight:650}
+.network-picker select{min-width:190px;max-width:min(360px,60vw);padding:8px 34px 8px 10px;border:1px solid #332d41;border-radius:8px;background-color:#0c0a12;background-image:linear-gradient(45deg,transparent 50%,#a49db2 50%),linear-gradient(135deg,#a49db2 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat;color:#f8f5ff;font:inherit}
+.network-picker .icon-button{width:34px;height:34px;border:1px solid #302a3e;background:#171420;color:#afa7bc}
+.network-picker .icon-button:hover{border-color:#704477;color:#fff}
+@media(max-width:680px){.network-picker{gap:7px}.network-picker select{min-width:0;max-width:calc(100vw - 130px);flex:1}}
 .join-token-row{align-items:flex-start}
 .join-token-heading{flex:1 1 160px}
 .join-token-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;flex:1 1 320px}

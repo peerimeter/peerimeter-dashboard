@@ -1,22 +1,15 @@
-import { ArrowUpRight, ChevronRight, CircleHelp, KeyRound, LogOut, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowUpRight, CircleHelp, KeyRound, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useState } from 'react'
-import type { Network } from '../api'
 import { ServiceAPI } from '../api'
 import { ServiceVersionText } from './ServiceVersionText'
 import { readBooleanPreference, writeBooleanPreference } from './preferences'
 
-export function Sidebar({ api, username, authMethod, serviceVersion, serviceVersionLoading, networks, selectedID, loading, failed, onCreateNetwork, onSelectNetwork, onShowCliCredentials, onSignOut }: {
+export function Sidebar({ api, username, authMethod, serviceVersion, serviceVersionLoading, onShowCliCredentials, onSignOut }: {
   api: ServiceAPI
   username: string
   authMethod: 'api_key' | 'github'
   serviceVersion: string
   serviceVersionLoading: boolean
-  networks: Network[]
-  selectedID: string
-  loading: boolean
-  failed: boolean
-  onCreateNetwork: () => void
-  onSelectNetwork: (id: string) => void
   onShowCliCredentials: () => void
   onSignOut: () => void
 }) {
@@ -37,13 +30,6 @@ export function Sidebar({ api, username, authMethod, serviceVersion, serviceVers
         <small>{new URL(api.baseURL).host}</small>
       </span>
     </div>
-    <div className="side-label network-label">NETWORKS <button aria-label="Create network" onClick={onCreateNetwork}><Plus size={15} /></button></div>
-    <nav className="network-list">
-      {networks.map((network) => <button key={network.id} className={selectedID === network.id ? 'network-nav active' : 'network-nav'} aria-label={network.name} title={network.name} onClick={() => onSelectNetwork(network.id)}>
-        <span className="nav-mark">⌁</span><span>{network.name}</span><ChevronRight size={14} />
-      </button>)}
-      {networks.length === 0 && <p className="empty-nav">{loading ? 'Loading networks…' : failed ? 'Could not load networks' : 'No networks yet'}</p>}
-    </nav>
     <div className="sidebar-bottom">
       <div className="signed-in-user"><span>Signed in as</span><strong>{username || 'superadmin'}</strong><small>{authMethod === 'github' ? 'GitHub SSO' : 'API key'}</small></div>
       <a className="help-card" href="https://github.com/peerimeter/.github/blob/main/README.md#quick-setup-register-agents-through-the-service" target="_blank" rel="noreferrer">
