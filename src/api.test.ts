@@ -122,8 +122,10 @@ describe('ServiceAPI', () => {
   it('uses URL encoded network and peer identifiers', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ peers: {} }), { status: 200 }))
     vi.stubGlobal('fetch', fetcher)
-    await new ServiceAPI('https://service.example.com', 'key').peers('mesh one')
+    const controller = new AbortController()
+    await new ServiceAPI('https://service.example.com', 'key').peers('mesh one', controller.signal)
     expect(fetcher.mock.calls[0][0]).toBe('https://service.example.com/api/v1/networks/mesh%20one/peers')
+    expect(fetcher.mock.calls[0][1].signal).toBe(controller.signal)
   })
 
   it('loads the service release catalog and creates version-pinned peer jobs', async () => {

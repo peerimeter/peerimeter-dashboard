@@ -36,4 +36,13 @@ describe('loadMissingPeerNames', () => {
 
     expect(result).toEqual({ names: { offline: 'offline' }, failures: ['offline'] })
   })
+
+  it('passes an abort signal to config lookups', async () => {
+    const controller = new AbortController()
+    const lookup = vi.fn(async (_networkID: string, peerID: string) => ({ version: 1, name: `Name ${peerID}` }))
+
+    await loadMissingPeerNames('mesh', [peer('new')], {}, lookup, controller.signal)
+
+    expect(lookup).toHaveBeenCalledWith('mesh', 'new', controller.signal)
+  })
 })
