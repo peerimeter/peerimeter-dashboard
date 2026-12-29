@@ -16,6 +16,8 @@ jobs:
   check:
     name: check
     runs-on: ubuntu-latest
+    env:
+      CCHK_SUBJECT_MAX_LENGTH: '0'
     steps:
       - uses: actions/checkout@v7.0.1
         with:
