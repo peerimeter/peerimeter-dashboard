@@ -42,16 +42,24 @@ type PeersTableSectionProps = {
   search: string
   onSearch: (value: string) => void
   onRefresh: () => void
+  onPoll: () => Promise<void>
   onJoin: () => void
   onOpenPeer: (peer: Peer) => void
 }
 
-export function PeersTableSection({ api, selected, peers, peerNames, filteredPeers, peersLoading, peersLoadFailed, peerCountLabel, search, onSearch, onRefresh, onJoin, onOpenPeer }: PeersTableSectionProps) {
+export function PeersTableSection({ api, selected, peers, peerNames, filteredPeers, peersLoading, peersLoadFailed, peerCountLabel, search, onSearch, onRefresh, onPoll, onJoin, onOpenPeer }: PeersTableSectionProps) {
   const onRefreshRef = useRef(onRefresh)
   onRefreshRef.current = onRefresh
+  const onPollRef = useRef(onPoll)
+  onPollRef.current = onPoll
 
   useEffect(() => {
-    const refreshTimer = window.setInterval(() => onRefreshRef.current(), PEER_REFRESH_INTERVAL_MS)
+    let pollInProgress = false
+    const refreshTimer = window.setInterval(() => {
+      if (pollInProgress) return
+      pollInProgress = true
+      void onPollRef.current().finally(() => { pollInProgress = false })
+    }, PEER_REFRESH_INTERVAL_MS)
     return () => window.clearInterval(refreshTimer)
   }, [selected.id])
 

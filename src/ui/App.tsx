@@ -18,7 +18,7 @@ export function App() {
     modal, peerConfig, peerConfigLoaded, peerConfigLoadFailed, joinToken,
     showJoinToken, setShowJoinToken, search, setSearch, busy, deletingPeerKeys,
     error, setError, notice, setNotice, copied, selected, peerCountLabel,
-    filteredPeers, join, refresh, signIn, signInWithGitHub, selectNetwork, openPeer, createNetwork, username, authMethod,
+    filteredPeers, join, refresh, refreshPeers, pollPeers, signIn, signInWithGitHub, selectNetwork, openPeer, createNetwork, username, authMethod,
     savePeer, setNodeMaintenance, deletePeer, showJoin, openNetworkModal, closeModal, copy, signOut,
     peerDeletionKey,
   } = useDashboardController()
@@ -31,7 +31,7 @@ export function App() {
   if (cliRequestID) return <CliConsentPage api={api} requestID={cliRequestID} />
 
   return <div className="app-shell">
-    <Sidebar api={api} username={username} authMethod={authMethod} serviceVersion={serviceVersion} serviceVersionLoading={serviceVersionLoading} networks={networks} selectedID={selectedID} loading={networksLoading} failed={networksLoadFailed} onCreateNetwork={openNetworkModal} onSelectNetwork={(id) => { setShowCliCredentials(false); void selectNetwork(id) }} onShowCliCredentials={() => setShowCliCredentials(true)} onSignOut={signOut} />
+    <Sidebar api={api} username={username} authMethod={authMethod} serviceVersion={serviceVersion} serviceVersionLoading={serviceVersionLoading} onShowCliCredentials={() => setShowCliCredentials(true)} onSignOut={signOut} />
     <main className="main-panel">
       <header className="topbar">
         <div className="breadcrumbs">
@@ -52,6 +52,7 @@ export function App() {
       {showCliCredentials ? <CLICredentialsManager api={api} networks={networks} onBack={() => setShowCliCredentials(false)} /> : !selected ? <WelcomeSection loading={networksLoading} failed={networksLoadFailed} onRefresh={() => void refresh()} onCreateNetwork={openNetworkModal} /> : <>
         <section className="page-heading">
           <div>
+            <label className="network-picker"><span>Network</span><select aria-label="Select network" value={selectedID} onChange={(event) => { setShowCliCredentials(false); void selectNetwork(event.target.value) }}>{networks.map((network) => <option key={network.id} value={network.id}>{network.name}{network.kind === 'maintenance' ? ' · Support' : ''}</option>)}</select><button className="icon-button" type="button" aria-label="Create network" onClick={openNetworkModal}><Plus size={16} /></button></label>
             <div className="eyebrow">NETWORK OVERVIEW <span className="heading-dot">/</span> {selected.id}</div>
             <h1>{selected.name}</h1>
             <p>{selected.kind === 'maintenance' ? 'Read-only support tunnel overview for this network.' : 'Manage peer registrations for this network.'}</p>
@@ -68,7 +69,7 @@ export function App() {
           <Stat icon={<Activity size={17} />} label="Network status" value="Active" hint="Service API reachable" active />
         </section>
         {selected.kind !== 'maintenance' && !peersLoading && !peersLoadFailed && <PeerHealthGraph key={selected.id} api={api} networkID={selected.id} peers={peers} names={peerNames} />}
-        <PeersTableSection api={api} selected={selected} peers={peers} peerNames={peerNames} filteredPeers={filteredPeers} peersLoading={peersLoading} peersLoadFailed={peersLoadFailed} peerCountLabel={peerCountLabel} search={search} onSearch={setSearch} onRefresh={() => void refresh()} onJoin={() => void showJoin()} onOpenPeer={(peer) => void openPeer(peer)} />
+        <PeersTableSection api={api} selected={selected} peers={peers} peerNames={peerNames} filteredPeers={filteredPeers} peersLoading={peersLoading} peersLoadFailed={peersLoadFailed} peerCountLabel={peerCountLabel} search={search} onSearch={setSearch} onRefresh={() => void refreshPeers()} onPoll={pollPeers} onJoin={() => void showJoin()} onOpenPeer={(peer) => void openPeer(peer)} />
         <footer className="page-footer">
           <span><Shield size={13} /> Direct WireGuard mesh · No relay</span>
           <span>Peerimeter Service <ServiceVersionText version={serviceVersion} loading={serviceVersionLoading} /></span>

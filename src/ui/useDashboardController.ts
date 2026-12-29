@@ -4,6 +4,7 @@ import type { AuthSession, Network, Peer, PeerConfig } from '../api'
 import { slug } from './format'
 import { clearSavedSession, githubLoginURL, resolveOAuthServiceURL, saveSession, sessionRestoreStrategy, startGitHubSignIn } from './sessionStorage'
 import { loadMissingPeerNames } from './peerNames'
+import { networkURL } from './networkURL'
 
 type Credentials = { url: string; key: string; authMode?: 'session' | 'password' | 'github' }
 const SESSION_STORAGE_KEY = 'peerimeter.session'
@@ -128,7 +129,14 @@ export function useDashboardController() {
   const [busy, setBusy] = useState(false)
   const [deletingPeerKeys, setDeletingPeerKeys] = useState<Set<string>>(() => new Set())
   const deletingPeerKeysRef = useRef(new Set<string>())
-  const [error, setError] = useState('')
+  const [error, setErrorState] = useState('')
+  const errorUpdateID = useRef(0)
+  const peerLoadErrorVersionRef = useRef(0)
+  function setError(update: React.SetStateAction<string>) {
+    errorUpdateID.current++
+    setErrorState(update)
+  }
+  const peerLoadErrorRef = useRef('')
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState('')
   const { peerLoadID, refreshLoadID, serviceVersionLoadID, sessionID, peerNameEditID, peerConfigLoadID, joinLoadID, captureSession } = useDashboardRequestState()
@@ -145,20 +153,23 @@ export function useDashboardController() {
   const filteredPeers = peers.filter((peer) => `${peerNames[peer.node_id] ?? ''} ${peer.node_id} ${peer.tunnel_address ?? ''} ${peer.public_key}`.toLowerCase().includes(search.toLowerCase()))
   const join = useMemo(() => joinToken && selected ? joinCommands() : null, [joinToken, selected])
 
-  async function loadPeers(client: ServiceAPI, networkID: string, isCurrent = () => true, preserveExisting = false) {
+  async function loadPeers(client: ServiceAPI, networkID: string, isCurrent = () => true, preserveExisting = false, quiet = false) {
     const isPeerLoadCurrent = beginRequest(peerLoadID)
     const nameEditSnapshot = { ...peerNameEditID.current }
     if (!preserveExisting) {
       setPeers([])
       setPeerNames({})
     }
-    setPeersLoading(Boolean(networkID))
-    setPeersLoadFailed(false)
+    if (!quiet) {
+      setPeersLoading(Boolean(networkID))
+      setPeersLoadFailed(false)
+    }
     if (!networkID) return
     try {
       const nextPeers = await client.peers(networkID)
       if (!isPeerLoadCurrent() || !isCurrent()) return
       setPeers(nextPeers)
+      setPeersLoadFailed(false)
       setPeersLoading(false)
       const { names, failures } = await loadMissingPeerNames(networkID, nextPeers, preserveExisting ? peerNames : {}, (id, nodeID) => client.peerConfig(id, nodeID))
       if (isPeerLoadCurrent() && isCurrent()) {
@@ -170,15 +181,46 @@ export function useDashboardController() {
           }
           return next
         })
-        if (failures.length > 0) setError(`Could not load the name for ${failures.length} peer${failures.length === 1 ? '' : 's'}.`)
+        if (failures.length > 0) {
+          setPeerLoadError(`Could not load the name for ${failures.length} peer${failures.length === 1 ? '' : 's'}.`)
+        } else {
+          clearPeerLoadError()
+        }
       }
     } catch (cause) {
       if (isPeerLoadCurrent() && isCurrent()) {
         setPeersLoading(false)
         setPeersLoadFailed(true)
-        setError(cause instanceof Error ? cause.message : 'Could not load peers')
+        setPeerLoadError(cause instanceof Error ? cause.message : 'Could not load peers')
       }
     }
+  }
+
+  async function refreshPeers() {
+    setError('')
+    peerLoadErrorRef.current = ''
+    await pollPeers()
+  }
+
+  function setPeerLoadError(message: string) {
+    peerLoadErrorRef.current = message
+    setError(message)
+    peerLoadErrorVersionRef.current = errorUpdateID.current
+  }
+
+  function clearPeerLoadError() {
+    const previousError = peerLoadErrorRef.current
+    if (!previousError) return
+    peerLoadErrorRef.current = ''
+    if (errorUpdateID.current === peerLoadErrorVersionRef.current) setError('')
+    peerLoadErrorVersionRef.current = 0
+  }
+
+  async function pollPeers() {
+    const client = api
+    const networkID = selectedIDRef.current
+    if (!client || !networkID) return
+    await loadPeers(client, networkID, captureSession(), true, true)
   }
 
   async function refresh(client = api, networkID = selectedID, isCurrent = () => true, knownNetworks?: Network[]) {
@@ -210,13 +252,15 @@ export function useDashboardController() {
       setNetworksLoading(false)
       setNetworksLoadFailed(false)
       setNetworks(items)
-      const nextID = items.some((network) => network.id === networkID) ? networkID : items[0]?.id ?? ''
+      const requestedID = networkID || new URLSearchParams(location.search).get('network') || ''
+      const nextID = items.some((network) => network.id === requestedID) ? requestedID : items[0]?.id ?? ''
       const preserveSelectedNetwork = nextID !== '' && nextID === selectedIDRef.current
       if (!preserveSelectedNetwork) {
         setPeers([])
         setPeerNames({})
       }
       setSelectedID(nextID)
+      updateNetworkURL(nextID)
       void loadPeers(client, nextID, isRefreshCurrent, preserveSelectedNetwork)
     } catch (cause) {
       if (isRefreshCurrent()) {
@@ -333,6 +377,7 @@ export function useDashboardController() {
     const isSelectionCurrent = captureSession()
     setNetworksLoading(false)
     setSelectedID(id)
+    updateNetworkURL(id)
     setActive(null)
     setJoinToken('')
     setShowJoinToken(false)
@@ -612,8 +657,12 @@ export function useDashboardController() {
     modal, peerConfig, peerConfigLoaded, peerConfigLoadFailed, joinToken,
     showJoinToken, setShowJoinToken, search, setSearch, busy, deletingPeerKeys,
     error, setError, notice, setNotice, copied, selected, peerCountLabel,
-    filteredPeers, join, refresh, signIn, signInWithGitHub, selectNetwork, openPeer, createNetwork,
+    filteredPeers, join, refresh, refreshPeers, pollPeers, signIn, signInWithGitHub, selectNetwork, openPeer, createNetwork,
     savePeer, setNodeMaintenance, deletePeer, showJoin, openNetworkModal, closeModal, copy, signOut,
     peerDeletionKey,
   }
+}
+
+function updateNetworkURL(id: string) {
+  window.history.replaceState(window.history.state, '', networkURL(window.location.href, id))
 }
